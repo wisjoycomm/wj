@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -339,12 +340,15 @@ func parseAgUsage(blob []byte) agUsage {
 	}
 }
 
-// fileURLPath turns file:///D:/x into D:/x; other text is kept as it is.
+// fileURLPath turns file:///D:/x (including percent-encoded colons or spaces) into D:/x; other text is kept as it is.
 func fileURLPath(s string) string {
 	if !strings.HasPrefix(s, "file://") {
 		return s
 	}
 	p := strings.TrimPrefix(s, "file://")
+	if unescaped, err := url.PathUnescape(p); err == nil {
+		p = unescaped
+	}
 	if len(p) > 2 && p[0] == '/' && p[2] == ':' {
 		p = p[1:]
 	}

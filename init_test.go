@@ -41,19 +41,29 @@ func TestInitFreshProjectInstallsKitAndChosenRules(t *testing.T) {
 	root := t.TempDir()
 	runInitIn(t, root, "-type", "unity")
 	for _, rel := range []string{
-		"CLAUDE.md", "PLAN.md", "PLAN-ARCHIVE.md", ".claude/settings.json",
+		"CLAUDE.md", "GEMINI.md", "PLAN.md", "PLAN-ARCHIVE.md",
+		".claude/settings.json",
 		".claude/skills/orca-orchestrator/SKILL.md",
 		".claude/skills/orca-dream/SKILL.md",
 		".claude/agents/orca-worker.md",
+		".agents/skills.json",
+		".agents/hooks.json",
+		".agents/skills/orca-orchestrator/SKILL.md",
+		".agents/skills/orca-dream/SKILL.md",
+		".agents/skills/review-branch/SKILL.md",
 	} {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
 			t.Errorf("%s missing", rel)
 		}
 	}
-	for _, rel := range []string{".agents", "dot-claude", ".claude/skills/orca-orchestrator/scripts", ".claude/skills/orca-stateless-worker"} {
+	for _, rel := range []string{"dot-agents", "dot-claude", ".agents/skills/plan-work", ".agents/agents", ".claude/skills/orca-orchestrator/scripts", ".claude/skills/orca-stateless-worker"} {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err == nil {
 			t.Errorf("%s must not be installed", rel)
 		}
+	}
+	skillsJSON := readText(t, filepath.Join(root, ".agents", "skills.json"))
+	if !strings.Contains(skillsJSON, `".claude/skills"`) || !strings.Contains(skillsJSON, `"orca-orchestrator"`) || !strings.Contains(skillsJSON, `"orca-dream"`) {
+		t.Errorf(".agents/skills.json must point to .claude/skills and exclude orca-orchestrator + orca-dream:\n%s", skillsJSON)
 	}
 	settings := readText(t, filepath.Join(root, ".claude", "settings.json"))
 	for _, want := range []string{"Agent(orca-worker)", "Read(/PLAN-ARCHIVE.md)", "Read(/Library/**)",
@@ -85,6 +95,9 @@ func TestInitUnityInstallsSharedCheckoutWorker(t *testing.T) {
 	if strings.Contains(worker, "isolation:") || strings.Contains(worker, "\ntools:") || !strings.Contains(worker, "Unity MCP") {
 		t.Errorf("unity worker should be the shared-checkout one:\n%s", worker)
 	}
+	if _, err := os.Stat(filepath.Join(unity, ".agents", "agents", "orca-worker.md")); err == nil {
+		t.Error("Antigravity must not get an orca-worker")
+	}
 	if out := runInitIn(t, unity, "-type", "unity", "-dry-run"); strings.Contains(out, "khác bản kit") {
 		t.Errorf("rerun should see the worker as up to date:\n%s", out)
 	}
@@ -97,6 +110,9 @@ func TestInitUnityInstallsSharedCheckoutWorker(t *testing.T) {
 	runInitIn(t, other, "-type", "go")
 	if !strings.Contains(readText(t, filepath.Join(other, ".claude", "agents", "orca-worker.md")), "isolation: worktree") {
 		t.Error("non-unity project should keep the worktree worker")
+	}
+	if _, err := os.Stat(filepath.Join(other, ".agents", "agents", "orca-worker.md")); err == nil {
+		t.Error("Antigravity must not get an orca-worker")
 	}
 }
 
@@ -182,18 +198,23 @@ func TestInitNeverOverwritesUserFiles(t *testing.T) {
 func TestInitLiteNeedsNoWj(t *testing.T) {
 	root := t.TempDir()
 	output := runInitIn(t, root, "-lite", "-type", "web")
-	for _, rel := range []string{"PLAN.md", "PLAN-ARCHIVE.md", ".claude/skills", ".claude/agents"} {
+	for _, rel := range []string{"PLAN.md", "PLAN-ARCHIVE.md", ".claude/skills", ".claude/agents", ".agents/skills", ".agents/hooks.json", ".agents/agents"} {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err == nil {
 			t.Errorf("%s must not be in the lite kit", rel)
 		}
 	}
-	for _, rel := range []string{"AGENTS.md", "CLAUDE.md", ".claude/settings.json"} {
+	for _, rel := range []string{"AGENTS.md", "CLAUDE.md", "GEMINI.md", ".claude/settings.json", ".agents/skills.json"} {
 		text := readText(t, filepath.Join(root, filepath.FromSlash(rel)))
 		for _, unwanted := range []string{"wj", "orca", "PLAN"} {
-			if strings.Contains(text, unwanted) && !(rel == "AGENTS.md" && unwanted == "wj") {
+			if strings.Contains(text, unwanted) &&
+				!(rel == "AGENTS.md" && unwanted == "wj") &&
+				!(rel == ".agents/skills.json" && unwanted == "orca") {
 				t.Errorf("%s mentions %q:\n%s", rel, unwanted, text)
 			}
 		}
+	}
+	if skills := readText(t, filepath.Join(root, ".agents", "skills.json")); !strings.Contains(skills, `"orca-orchestrator"`) || !strings.Contains(skills, `"orca-dream"`) {
+		t.Errorf("lite .agents/skills.json must exclude orca-orchestrator and orca-dream:\n%s", skills)
 	}
 	// In AGENTS.md "wj" is only the block markers.
 	agents := readText(t, filepath.Join(root, "AGENTS.md"))
@@ -218,6 +239,14 @@ func TestInitLiteNeedsNoWj(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, ".claude", "agents", "orca-worker.md")); err != nil {
 		t.Error("worker subagent missing after the full run")
+	}
+	if _, err := os.Stat(filepath.Join(root, ".agents", "hooks.json")); err != nil {
+		t.Error(".agents/hooks.json missing after the full run")
+	}
+	for _, rel := range []string{".agents/skills/orca-orchestrator/SKILL.md", ".agents/skills/orca-dream/SKILL.md", ".agents/skills/review-branch/SKILL.md"} {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("%s missing after the full run", rel)
+		}
 	}
 }
 
@@ -252,13 +281,13 @@ func TestKitSkillsCallOnlyWj(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, unwanted := range []string{"pwsh", ".ps1", "scripts/", ".agents", "rg -n", "bat -p"} {
+		for _, unwanted := range []string{"pwsh", ".ps1", "scripts/", ".agents/skills/orca-", "rg -n", "bat -p"} {
 			if strings.Contains(string(data), unwanted) {
 				t.Errorf("%s mentions %q", rel, unwanted)
 			}
 		}
 	}
-	for _, rel := range []string{"AGENTS.md", "CLAUDE.md"} {
+	for _, rel := range []string{"AGENTS.md", "CLAUDE.md", "GEMINI.md"} {
 		data, err := kitFS.ReadFile(kitBase + "/" + rel)
 		if err != nil {
 			t.Fatal(err)
@@ -496,5 +525,59 @@ func TestMergeSettingsNeverWritesNullList(t *testing.T) {
 	}
 	if out, _ := json.Marshal(doc); !strings.Contains(string(out), `"ask":[]`) {
 		t.Errorf("null ask list must become []: %s", out)
+	}
+}
+
+func TestInitPreservesAntigravitySkillsAndHooks(t *testing.T) {
+	root := t.TempDir()
+	skillsPath := filepath.Join(root, ".agents", "skills.json")
+	hooksPath := filepath.Join(root, ".agents", "hooks.json")
+	writeTestFile(t, skillsPath, `{"inherits":[{"path":"shared.json"}],"entries":[{"path":"custom/skills"}]}`)
+	writeTestFile(t, hooksPath, `{"my-lint":{"PostToolUse":[{"matcher":"run_command","hooks":[{"type":"command","command":"echo ok"}]}]}}`)
+
+	runInitIn(t, root, "-type", "go")
+	skills := readText(t, skillsPath)
+	for _, want := range []string{`"inherits"`, `"custom/skills"`, `".claude/skills"`, `"orca-orchestrator"`, `"orca-dream"`} {
+		if !strings.Contains(skills, want) {
+			t.Errorf("skills.json lacks %q:\n%s", want, skills)
+		}
+	}
+
+	// Upgrading an existing skills.json that only excluded orca-orchestrator adds orca-dream.
+	migrated := t.TempDir()
+	migratedSkills := filepath.Join(migrated, ".agents", "skills.json")
+	writeTestFile(t, migratedSkills, `{"entries":[{"path":".claude/skills","exclude":["orca-orchestrator","user-kept"]}]}`)
+	runInitIn(t, migrated, "-type", "go")
+	gotMigrated := readText(t, migratedSkills)
+	for _, want := range []string{`"orca-orchestrator"`, `"orca-dream"`, `"user-kept"`} {
+		if !strings.Contains(gotMigrated, want) {
+			t.Errorf("migrated skills.json lacks %q:\n%s", want, gotMigrated)
+		}
+	}
+	hooks := readText(t, hooksPath)
+	for _, want := range []string{`"my-lint"`, `"wj-guard"`, `"wj guard`} {
+		if !strings.Contains(hooks, want) {
+			t.Errorf("hooks.json lacks %q:\n%s", want, hooks)
+		}
+	}
+
+	// Idempotent rerun.
+	out := runInitIn(t, root, "-type", "go")
+	if readText(t, skillsPath) != skills || readText(t, hooksPath) != hooks {
+		t.Errorf("rerun modified skills.json or hooks.json")
+	}
+	if !strings.Contains(out, "đã đúng") {
+		t.Errorf("rerun output = %s", out)
+	}
+
+	// Broken JSON stops before writing anything.
+	broken := t.TempDir()
+	writeTestFile(t, filepath.Join(broken, ".agents", "hooks.json"), "{broken")
+	var buf bytes.Buffer
+	if err := runInit([]string{"-type", "go", broken}, strings.NewReader(""), &buf); err == nil {
+		t.Fatal("broken .agents/hooks.json must fail")
+	}
+	if _, err := os.Stat(filepath.Join(broken, "AGENTS.md")); !os.IsNotExist(err) {
+		t.Error("files must not be written when .agents/hooks.json is broken")
 	}
 }

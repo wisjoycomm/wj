@@ -140,12 +140,20 @@ func TestVerifyReportsWhatItCouldNotCheck(t *testing.T) {
 func TestVerifyWarnsAboutSharedFilesWhenTaskHasNoScope(t *testing.T) {
 	root := verifyRepo(t, "-", "`git --version`")
 	writeTestFile(t, filepath.Join(root, "CLAUDE.md"), "x")
+	writeTestFile(t, filepath.Join(root, "GEMINI.md"), "x")
 	writeTestFile(t, filepath.Join(root, ".claude", "settings.json"), "{}")
+	writeTestFile(t, filepath.Join(root, ".agents", "hooks.json"), "{}")
 	plan := filepath.Join(root, "PLAN.md")
 	writeTestFile(t, plan, strings.Replace(readText(t, plan), "DOING", "DONE", 1))
 	writeTestFile(t, filepath.Join(root, "src", "a.go"), "package a")
 	text, _ := runVerifyTest(t, root, "T-01")
-	for _, want := range []string{"WARN shared file: CLAUDE.md", "WARN shared file: .claude/settings.json", "WARN PLAN.md was edited"} {
+	for _, want := range []string{
+		"WARN shared file: CLAUDE.md",
+		"WARN shared file: GEMINI.md",
+		"WARN shared file: .claude/settings.json",
+		"WARN shared file: .agents/hooks.json",
+		"WARN PLAN.md was edited",
+	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in:\n%s", want, text)
 		}

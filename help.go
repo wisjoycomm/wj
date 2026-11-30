@@ -43,14 +43,14 @@ XEM TOKEN
 PROJECT: TIẾT KIỆM TOKEN
   wj init                        cài kit cho project đang đứng (-lite: phần không cần wj)
   wj doctor                      kiểm tra máy và project, báo vấn đề, sửa (-dry-run chỉ báo, -ai nhờ AI gợi ý)
-  wj digest                      lỗi lặp lại, chỗ lãng phí token, ghi chú memory của project (cho /orca-dream)
+  wj digest                      lỗi lặp lại (Claude, Codex, Antigravity), chỗ lãng phí token, memory của project (cho /orca-dream)
   wj map                         ghi .claude/map.md: mỗi thư mục một dòng, script, asset theo loại, file chính
   wj plan                        PLAN.md một bảng: task sẵn sàng, check format, worker cho model khác
   wj trash <file>...             chuyển file vào thùng rác thay vì xoá hẳn
 
 AGENT TỰ GỌI (bạn ít khi gõ)
   wj verify T-01                 worker: kiểm tra một task trong worktree
-  wj guard                       hook của Claude Code: chặn lượt đọc tốn token (wj init tự gắn)
+  wj guard                       hook cho Claude Code & Antigravity: chặn lượt đọc tốn token (wj init tự gắn)
 
 TOOL NÀY
   wj update                      cập nhật chính tool này
@@ -264,20 +264,23 @@ const helpInit = `SETUP BAN ĐẦU CHO MỘT PROJECT
 
 Loại job: unity, web, go, python. Luôn có rule chung cho mọi agent.
 
-Tool cài (cho Claude Code):
+Tool cài (cho Claude Code và Antigravity):
   AGENTS.md              rule chung + rule theo job
-  CLAUDE.md, PLAN.md     ghi chú riêng cho Claude Code, kế hoạch task
+  CLAUDE.md, GEMINI.md   ghi chú riêng cho Claude Code và Antigravity
+  PLAN.md                kế hoạch task (một bảng)
   .claude/               skill /orca-orchestrator và /orca-dream, subagent orca-worker,
                          quyền chạy lệnh, file cấm đọc (lockfile, cache, .env),
                          hook wj guard chặn đọc cả file dài, và giới hạn output Bash
+  .agents/               skills/ (orca-orchestrator, orca-dream wrapper và review-branch cho Antigravity và Codex),
+                         skills.json (trỏ sang .claude/skills, loại trừ orca-orchestrator và orca-dream), hooks.json (hook wj guard cho Antigravity)
   .claude/settings.local.json   memory của Claude Code nằm trong project (.claude/memory/, vào git), tắt bớt skill (skillOverrides),
                          không còn ở ~/.claude. File này không vào git: mỗi worktree chạy wj init một lần
   .gitignore             .tmp/, worktree của worker, thư mục build của job
 
 wj không bắt buộc: thiếu wj thì skill và worker làm tay các bước wj plan, wj verify (tốn token
 hơn) và hook wj guard tự bỏ qua. /orca-dream cần bạn đưa output của wj digest.
-Cách dùng: /orca-orchestrator <mục tiêu> để chia task, rồi /orca-orchestrator go để chạy
-worker (subagent của Claude Code, mỗi worker một worktree). Chi tiết: .docs/project.md.
+Cách dùng: chạy /orca-orchestrator <mục tiêu> ở đâu (Claude Code, Antigravity hay Codex) thì agent đó làm
+orchestrator; có Orca thì chạy worker qua Orca, không có Orca thì tự gọi nhau trực tiếp (subagent, claude -p, codex exec, agy -p), và /review-branch để duyệt chéo diff. Chi tiết: .docs/project.md.
 
 An toàn khi chạy lại:
   - File đã có mà khác bản kit không bị ghi đè: Claude Code (claude -p) gộp bản kit vào, giữ mọi dòng

@@ -13,14 +13,15 @@ import (
 	"strings"
 )
 
-const guardHelp = `CHẶN LƯỢT ĐỌC TỐN TOKEN (hook PreToolUse của Claude Code)
+const guardHelp = `CHẶN LƯỢT ĐỌC TỐN TOKEN (hook PreToolUse của Claude Code và Antigravity)
 
   wj guard          đọc JSON của hook từ stdin, in quyết định ra stdout
 
-wj init gắn lệnh này vào .claude/settings.json. Người dùng không cần tự chạy.
+wj init gắn lệnh này vào .claude/settings.json và .agents/hooks.json. Người dùng không cần tự chạy.
 Luật trong AGENTS.md chỉ là lời nhắc; lệnh này chặn hẳn và nói cho model cách làm đúng:
 
-  Read    file dài hơn 500 dòng mà không có limit (hoặc limit quá 500)
+  Read    file dài hơn 500 dòng mà không có limit / StartLine-EndLine (hoặc quá 500 dòng)
+  Edit    đường dẫn đã có rule deny Edit(...) trong .claude/settings.json (*.unity, *.prefab...)
   Bash    cat / type / Get-Content in cả một file dài hơn 500 dòng
   Bash    cat, grep, head, tail, sed... vào đường dẫn đã có rule deny Read(...)
           trong .claude/settings.json (node_modules, lockfile, .env, Library...)
@@ -35,18 +36,21 @@ const (
 	guardReadCap         = 16 << 20 // bytes of a file looked at when counting lines
 )
 
-// guardRule is one Read(...) deny rule of the project.
+// guardRule is one Read(...) or Edit(...) deny rule of the project.
 type guardRule struct {
 	pattern string
 	match   *regexp.Regexp
+	home    bool
 }
 
 type guard struct {
-	root     string // project (or worktree) root
-	cwd      string
-	rules    []guardRule
-	maxLines int  // 0 = no size check
-	off      bool // WJ_GUARD=off: the project chose to run without the guard
+	root      string // project (or worktree) root
+	cwd       string
+	home      string
+	rules     []guardRule
+	editRules []guardRule
+	maxLines  int  // 0 = no size check
+	off       bool // WJ_GUARD=off: the project chose to run without the guard
 }
 
 // guardOffKey turns the guard off for a project, in the env block of its
@@ -82,27 +86,66 @@ func runGuard(args []string, input io.Reader, out io.Writer) error {
 		return nil // a hook that fails would only add noise to the session
 	}
 	var call struct {
-		Tool  string         `json:"tool_name"`
-		Cwd   string         `json:"cwd"`
-		Input map[string]any `json:"tool_input"`
+		Tool           string         `json:"tool_name"`
+		Cwd            string         `json:"cwd"`
+		Input          map[string]any `json:"tool_input"`
+		WorkspacePaths []string       `json:"workspacePaths"`
+		ToolCall       *struct {
+			Name string         `json:"name"`
+			Args map[string]any `json:"args"`
+		} `json:"toolCall"`
 	}
-	if json.Unmarshal(data, &call) != nil || call.Input == nil {
+	if json.Unmarshal(data, &call) != nil {
 		return nil
 	}
-	if call.Cwd == "" {
-		if call.Cwd, err = os.Getwd(); err != nil {
+	antigravity := call.ToolCall != nil && call.ToolCall.Name != ""
+	if !antigravity && call.Input == nil {
+		return nil
+	}
+	cwd := call.Cwd
+	if antigravity {
+		if argCwd := guardString(call.ToolCall.Args, "Cwd"); argCwd != "" {
+			cwd = argCwd
+		} else if cwd == "" && len(call.WorkspacePaths) > 0 {
+			cwd = call.WorkspacePaths[0]
+		}
+	}
+	if cwd == "" {
+		if cwd, err = os.Getwd(); err != nil {
+			if antigravity {
+				return writeAntigravityDecision(out, "")
+			}
 			return nil
 		}
 	}
-	g := newGuard(call.Cwd)
+	g := newGuard(cwd)
 	if g.off {
+		if antigravity {
+			return writeAntigravityDecision(out, "")
+		}
 		return nil
 	}
 	reason := ""
+	if antigravity {
+		args := call.ToolCall.Args
+		switch call.ToolCall.Name {
+		case "read_file", "view_file":
+			path := guardString(args, "Path", "AbsolutePath", "file_path")
+			offset, limit := lineRangeToOffsetLimit(guardArgNumber(args, "StartLine"), guardArgNumber(args, "EndLine"))
+			reason = g.checkRead(path, offset, limit, true)
+		case "edit_file", "write_file", "write_to_file", "replace_file_content", "multi_replace_file_content":
+			path := guardString(args, "Path", "TargetFile", "file_path")
+			reason = g.checkEdit(path)
+		case "run_command":
+			command := guardString(args, "CommandLine", "command")
+			reason = g.checkCommand(command)
+		}
+		return writeAntigravityDecision(out, reason)
+	}
 	switch call.Tool {
 	case "Read":
 		path, _ := call.Input["file_path"].(string)
-		reason = g.checkRead(path, guardNumber(call.Input["offset"]), guardNumber(call.Input["limit"]))
+		reason = g.checkRead(path, guardNumber(call.Input["offset"]), guardNumber(call.Input["limit"]), false)
 	case "Bash", "PowerShell":
 		command, _ := call.Input["command"].(string)
 		reason = g.checkCommand(command)
@@ -117,6 +160,44 @@ func runGuard(args []string, input io.Reader, out io.Writer) error {
 	}})
 }
 
+func writeAntigravityDecision(out io.Writer, reason string) error {
+	if reason == "" {
+		return json.NewEncoder(out).Encode(map[string]any{"decision": "allow"})
+	}
+	return json.NewEncoder(out).Encode(map[string]any{"decision": "deny", "reason": reason})
+}
+
+func guardString(m map[string]any, keys ...string) string {
+	for _, key := range keys {
+		if value, ok := m[key].(string); ok && value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+func guardArgNumber(m map[string]any, keys ...string) int {
+	for _, key := range keys {
+		if n := guardNumber(m[key]); n != 0 {
+			return n
+		}
+	}
+	return 0
+}
+
+func lineRangeToOffsetLimit(start, end int) (offset, limit int) {
+	switch {
+	case start > 0 && end >= start:
+		return start, end - start + 1
+	case start > 0:
+		return start, 0
+	case end > 0:
+		return 1, end
+	default:
+		return 0, 0
+	}
+}
+
 func guardNumber(value any) int {
 	switch v := value.(type) {
 	case float64:
@@ -129,7 +210,8 @@ func guardNumber(value any) int {
 }
 
 func newGuard(cwd string) *guard {
-	g := &guard{root: projectRoot(cwd), cwd: cwd, maxLines: guardDefaultMaxLines}
+	home, _ := os.UserHomeDir()
+	g := &guard{root: projectRoot(cwd), cwd: cwd, home: home, maxLines: guardDefaultMaxLines}
 	for _, name := range []string{"settings.json", "settings.local.json"} {
 		doc, err := readConfig(filepath.Join(g.root, ".claude", name))
 		if err != nil {
@@ -139,12 +221,17 @@ func newGuard(cwd string) *guard {
 		deny, _ := permissions["deny"].([]any)
 		for _, value := range deny {
 			rule, _ := value.(string)
-			if !strings.HasPrefix(rule, "Read(") || !strings.HasSuffix(rule, ")") {
-				continue
-			}
-			pattern := rule[len("Read(") : len(rule)-1]
-			if match := guardPattern(pattern); match != nil {
-				g.rules = append(g.rules, guardRule{pattern, match})
+			switch {
+			case strings.HasPrefix(rule, "Read(") && strings.HasSuffix(rule, ")"):
+				pattern := rule[len("Read(") : len(rule)-1]
+				if parsed, ok := parseGuardRule(pattern); ok {
+					g.rules = append(g.rules, parsed)
+				}
+			case strings.HasPrefix(rule, "Edit(") && strings.HasSuffix(rule, ")"):
+				pattern := rule[len("Edit(") : len(rule)-1]
+				if parsed, ok := parseGuardRule(pattern); ok {
+					g.editRules = append(g.editRules, parsed)
+				}
 			}
 		}
 		// The session's env block reaches the hook; reading it here also covers a
@@ -168,15 +255,23 @@ func newGuard(cwd string) *guard {
 	return g
 }
 
-// guardPattern turns a Read(...) rule into a matcher for a path relative to the
-// project root. A leading / ties the pattern to the root; any other pattern
-// matches at any depth, which is stricter than Claude Code for a pattern with a
-// folder in it and the same for the rest. A pattern that names a folder also
-// covers what is inside. Rules for paths outside the project (//abs, ~/) are
-// left to Claude Code.
-func guardPattern(pattern string) *regexp.Regexp {
-	if pattern == "" || strings.HasPrefix(pattern, "//") || strings.HasPrefix(pattern, "~") {
-		return nil
+// parseGuardRule turns a Read(...) or Edit(...) rule into a matcher for a path
+// relative to the project root (or home directory for ~/ patterns). A leading /
+// ties the pattern to the root; any other pattern matches at any depth, which
+// is stricter than Claude Code for a pattern with a folder in it and the same
+// for the rest. A pattern that names a folder also covers what is inside.
+// Rules for //abs paths outside the project are left to the client.
+func parseGuardRule(pattern string) (guardRule, bool) {
+	if pattern == "" || strings.HasPrefix(pattern, "//") || pattern == "~" {
+		return guardRule{}, false
+	}
+	orig := pattern
+	home := false
+	if strings.HasPrefix(pattern, "~/") || strings.HasPrefix(pattern, `~\`) {
+		home = true
+		pattern = "/" + pattern[2:]
+	} else if strings.HasPrefix(pattern, "~") {
+		return guardRule{}, false
 	}
 	var expr strings.Builder
 	expr.WriteString("(?i)^")
@@ -213,9 +308,9 @@ func guardPattern(pattern string) *regexp.Regexp {
 	expr.WriteString("(?:/.*)?$")
 	match, err := regexp.Compile(expr.String())
 	if err != nil {
-		return nil
+		return guardRule{}, false
 	}
-	return match
+	return guardRule{pattern: orig, match: match, home: home}, true
 }
 
 // resolve gives the absolute path a tool or a shell command named.
@@ -223,20 +318,34 @@ func (g *guard) resolve(path string) string {
 	if runtime.GOOS == "windows" {
 		path = gitBashDrive.ReplaceAllString(path, "$1:/") // Git Bash writes C:\x as /c/x
 	}
+	if (strings.HasPrefix(path, "~/") || strings.HasPrefix(path, `~\`)) && g.home != "" {
+		path = filepath.Join(g.home, path[2:])
+	}
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(g.cwd, path)
 	}
 	return filepath.Clean(path)
 }
 
-// blocked returns the deny rule that covers a path inside the project.
+// blocked returns the Read deny rule that covers abs.
 func (g *guard) blocked(abs string) string {
-	rel, err := filepath.Rel(g.root, abs)
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-		return ""
-	}
-	rel = filepath.ToSlash(rel)
-	for _, rule := range g.rules {
+	return g.blockedFrom(abs, g.rules)
+}
+
+func (g *guard) blockedFrom(abs string, rules []guardRule) string {
+	for _, rule := range rules {
+		base := g.root
+		if rule.home {
+			if g.home == "" {
+				continue
+			}
+			base = g.home
+		}
+		rel, err := filepath.Rel(base, abs)
+		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+			continue
+		}
+		rel = filepath.ToSlash(rel)
 		// rel + "/" lets a rule for a folder's content (x/**) cover the folder itself.
 		if rule.match.MatchString(rel) || rule.match.MatchString(rel+"/") {
 			return rule.pattern
@@ -287,7 +396,18 @@ func textLines(path string) (lines int, ok bool) {
 	return lines, true
 }
 
-func (g *guard) checkRead(path string, offset, limit int) string {
+func (g *guard) checkEdit(path string) string {
+	if path == "" {
+		return ""
+	}
+	abs := g.resolve(path)
+	if rule := g.blockedFrom(abs, g.editRules); rule != "" {
+		return fmt.Sprintf("%s is blocked in this project (deny rule Edit(%s)).", g.show(abs), rule)
+	}
+	return ""
+}
+
+func (g *guard) checkRead(path string, offset, limit int, antigravity bool) string {
 	if path == "" {
 		return ""
 	}
@@ -311,6 +431,11 @@ func (g *guard) checkRead(path string, offset, limit int) string {
 	}
 	if asked <= g.maxLines {
 		return ""
+	}
+	if antigravity {
+		return fmt.Sprintf("%s has %d lines and this read would load %d; the project allows %d lines per read. "+
+			"Find the part you need with grep_search, then read only that range with StartLine and EndLine (at most %d lines).",
+			g.show(abs), lines, asked, g.maxLines, g.maxLines)
 	}
 	return fmt.Sprintf("%s has %d lines and this Read would load %d; the project allows %d lines per Read. "+
 		"Find the part you need with Grep (output_mode \"content\"), then Read it with offset and a limit of at most %d.",

@@ -69,7 +69,8 @@ const planHelp = `PLAN.md dạng một bảng duy nhất (cho orchestrator / wor
   Status  TODO | DOING | DONE | BLOCKED | PARTIAL
   Agent   claude | codex | agy, hoặc kèm model: claude:haiku, codex:<model>, agy:<model>.
           claude:<model id của gateway> cần chạy wj plan worker <id> trước.
-          Orchestrator tự chạy cả dòng claude, codex và agy như worker.
+          Chạy /orca-orchestrator ở đâu (Claude Code, Antigravity hay Codex) thì agent đó làm orchestrator:
+          có Orca thì qua Orca, không có Orca thì tự gọi nhau trực tiếp (subagent, claude -p, codex exec, agy -p).
   Depends ID cách nhau dấu phẩy, hoặc -
   Scope   đường dẫn trong backtick, cách nhau dấu phẩy
   Verify  một lệnh trong backtick, hoặc - (tự đoán)

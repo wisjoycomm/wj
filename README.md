@@ -83,21 +83,25 @@ wj init -remove          take the kit out: only what wj owns, your edits stay; r
 ```
 
 Run it anywhere inside a project; it works from the Git root. The kit targets Claude
-Code. It installs the shared agent rules and any job rules (`unity`, `web`, `go`,
-`python`) into `AGENTS.md`, plus `CLAUDE.md`, `PLAN.md`, an empty `PLAN-ARCHIVE.md`
-table, the `/orca-orchestrator` and `/orca-dream` skills and the `orca-worker` subagent
-in `.claude/`, Claude permissions (allowed commands, and `Read` deny rules for
-lockfiles, caches and `.env`) and `.gitignore` entries. It also keeps Claude Code's
+Code, Antigravity (App, CLI `agy`, and IDE) and Codex. It installs the shared agent rules and any job rules (`unity`, `web`, `go`,
+`python`) into `AGENTS.md`, plus `CLAUDE.md`, `GEMINI.md`, `PLAN.md`, an empty
+`PLAN-ARCHIVE.md` table, the `/orca-orchestrator` and `/orca-dream` skills and
+`orca-worker` subagent in `.claude/` (for Claude Code), shared `.agents/skills/`
+(`orca-orchestrator` and `orca-dream` wrappers, plus `review-branch` for Antigravity and Codex),
+`.agents/skills.json` (pointing Antigravity to `.claude/skills` while excluding
+`orca-orchestrator` and `orca-dream` so skills are shared without duplication), Claude permissions (allowed commands, and
+`Read`/`Edit` deny rules for lockfiles, caches and `.env`), `wj guard` hooks in
+`.claude/settings.json` and `.agents/hooks.json`, and `.gitignore` entries. It also keeps Claude Code's
 auto memory inside the project (`.claude/memory/`, set through `autoMemoryDirectory`
 in the uncommitted `.claude/settings.local.json`, which also switches off unused skills) instead of under `~/.claude`; the memory folder itself is committed so the team shares it. To add a job,
 add a folder under `kit/stacks/` and an entry in `initStacksList`. The kit keeps
-`.claude/` as `dot-claude/`, so Claude Code working on this repo doesn't
-load the kit's skills as its own.
+`.claude/` as `dot-claude/` and `.agents/` as `dot-agents/`, so agents working on this repo don't
+load the kit's skills and hooks as their own.
 
 The kit has two layers. `kit/base` is plain files that need nothing installed: rules,
-permissions, `Read` deny rules and the Bash output limit. `kit/orca` is what calls
-`wj`: `PLAN.md`, the skills, the worker subagent and the `wj guard` hook, which blocks
-whole-file reads of long files and shell reads of denied paths. `wj init -lite`
+`GEMINI.md`, `.agents/skills.json`, permissions, `Read` deny rules and the Bash output limit. `kit/orca` is what calls
+`wj`: `PLAN.md`, the Claude Code Orca skills, the `orca-worker` subagent and the `wj guard` hooks, which block
+whole-file reads of long files, denied `Edit(...)` targets (for Antigravity), and shell reads of denied paths. `wj init -lite`
 installs only the first layer, and each release carries it as `wj-kit-lite-<job>.zip`
 for people who don't install `wj`. In a full setup the hook skips itself on a machine
 without `wj`.
@@ -105,7 +109,7 @@ without `wj`.
 Existing files are safe. Files that already exist are kept and reported, including
 edited skills. In `AGENTS.md` only the text between `wj:begin` and `wj:end` markers
 is refreshed, and shared rules are not added to an `AGENTS.md` that wj did not
-create. `.claude/settings.json` and `.gitignore` only gain entries, and a rule you
+create. `.claude/settings.json`, `.agents/skills.json`, `.agents/hooks.json`, and `.gitignore` only gain entries, and a rule you
 already set is left as it is. A file that differs from the kit's is never overwritten:
 wj asks Claude Code (`claude -p`) to merge the kit's version into it, keeping every line
 you wrote, and backs the old file up (`-no-merge` skips this). `-update` also removes
@@ -113,13 +117,15 @@ what older kits installed: the `.ps1` scripts and the `orca-stateless-worker` sk
 A project from a kit before 0.2.13 that still has `scripts/` or `docs/`: Claude Code moves
 them to `.tools/` and `.docs/` and fixes the paths (files a build or CI uses stay put).
 
-You talk to one Claude Code session. `/orca-orchestrator <goal>` plans
-tasks into `PLAN.md`; `/orca-orchestrator go` starts each ready task as a worker in its
-own git worktree: an Orca session started with the `orca` CLI, visible in its own tab
-(an `orca-worker` subagent when Orca is not running), on the model its Agent column names;
+You talk to whichever agent you open (`/orca-orchestrator <goal>` in Claude Code,
+Antigravity or Codex): that session becomes the orchestrator and plans tasks into
+`PLAN.md`. `/orca-orchestrator go` starts ready tasks in their own git worktree:
+when Orca is running, `claude`/`codex`/`agy` tasks launch via `orca` CLI; without
+Orca, agents invoke each other directly (`Agent`/`invoke_subagent`, `claude -p`,
+`codex exec`, `agy -p`), and any branch can be reviewed cross-agent with `/review-branch`;
 the worker verifies, commits on its branch and reports one line; `/orca-orchestrator
 merge T-01` merges and archives on your say. `wj digest` condenses the failures in the
-project's Claude Code transcripts (repeated tool errors, denied commands, handovers
+project's Claude Code, Codex and Antigravity transcripts (repeated tool errors, denied commands, handovers
 that were not PASS); you run it and give the output to `/orca-dream`, which turns it into proposed fixes for you to approve.
 
 The skills and the worker never run `wj`: they do every step by hand, so `wj` is a tool you

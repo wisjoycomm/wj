@@ -158,3 +158,43 @@ func TestDoctorCleansOldScratchFilesOnly(t *testing.T) {
 		t.Errorf("nothing old is left, but: %+v", f)
 	}
 }
+
+func TestDoctorMeasuresAndFixesAntigravityKit(t *testing.T) {
+	home := t.TempDir()
+	root := gitProject(t)
+	writeTestFile(t, filepath.Join(root, "GEMINI.md"), strings.Repeat("g", 400))
+	writeTestFile(t, filepath.Join(root, ".agents", "agents", "custom.md"), "---\nname: custom\ndescription: "+strings.Repeat("a", 194)+"\n---\n")
+
+	ctx := readFixedContext(root, home)
+	if got := sumTokens(ctx.rules); got != 100 {
+		t.Errorf("GEMINI.md rules = %d tokens, want 100", got)
+	}
+	if got := sumTokens(ctx.list); got != 50 {
+		t.Errorf(".agents/agents list = %d tokens, want 50", got)
+	}
+
+	env := doctorEnv{home: home, cwd: root}
+	findings := checkKit(env)
+	if len(findings) != 1 || findings[0].fix != nil || !strings.Contains(findings[0].Title, "chưa cài kit") {
+		t.Fatalf("project with GEMINI.md should be told about the kit: %+v", findings)
+	}
+
+	if err := os.Remove(filepath.Join(root, "GEMINI.md")); err != nil {
+		t.Fatal(err)
+	}
+	runInitIn(t, root, "-type", "go")
+	if err := os.Remove(filepath.Join(root, ".agents", "hooks.json")); err != nil {
+		t.Fatal(err)
+	}
+	findings = checkKit(env)
+	if len(findings) != 1 || findings[0].fix == nil || !strings.Contains(findings[0].Detail, ".agents/hooks.json") {
+		t.Fatalf("missing .agents/hooks.json not detected: %+v", findings)
+	}
+	var out bytes.Buffer
+	if err := findings[0].fix(&out); err != nil {
+		t.Fatal(err)
+	}
+	if f := checkKit(env); len(f) != 0 {
+		t.Fatalf("still reported after fix: %s", f[0].Detail)
+	}
+}

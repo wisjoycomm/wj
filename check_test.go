@@ -31,6 +31,7 @@ func checkFixture(t *testing.T) string {
 	writeTestFile(t, filepath.Join(home, ".claude", "skills", "synced", "bucket", "SKILL.md"), "x")
 	writeTestFile(t, filepath.Join(home, ".agents", "skills", "shared-skill", "SKILL.md"), "x")
 	writeTestFile(t, filepath.Join(home, ".agents", "skills", "codex-only", "SKILL.md"), "x")
+	writeTestFile(t, filepath.Join(home, ".gemini", "config", "skills", "shared-skill", "SKILL.md"), "x")
 	writeTestFile(t, filepath.Join(home, ".codex", "skills", ".system", "SKILL.md"), "x")
 	writeTestFile(t, filepath.Join(home, ".codex", "config.toml"),
 		"model_provider = \"gw\"\n[model_providers.gw]\nbase_url = \"https://ai.example.com\"\n[mcp_servers.rea]\ncommand = \"secret-toml-value\"\n")
@@ -58,6 +59,11 @@ func TestCheckStatusReportsDriftBetweenInstalledAgents(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in:\n%s", want, text)
 		}
+	}
+	var agyOut bytes.Buffer
+	checkStatus(&agyOut, home, installedOnly("claude", "antigravity"))
+	if strings.Contains(agyOut.String(), "Skill shared-skill:") {
+		t.Errorf("Antigravity should detect shared-skill in ~/.gemini/config/skills:\n%s", agyOut.String())
 	}
 	for _, unwanted := range []string{
 		"MCP rea:", "Skill shared-skill:", "only-cursor:", "synced", ".system",

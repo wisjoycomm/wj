@@ -12,6 +12,7 @@ The first row that fits the task wins.
 | Security: auth, permissions, crypto, secrets, input validation | `codex:cx/gpt-6.2-astra` |
 | Math and algorithms: numeric code, geometry, statistics, optimization, parsers | `codex:cx/gpt-6.2-astra` |
 | UI and images: layout, styling, components, visual polish, accessibility, images and graphics | `codex:cx/gpt-6.2-sol` |
+| Browser testing, visual/multimodal inspection, large-context exploration | `agy` |
 
 ## By size and risk
 For every task no row above fits.
@@ -37,9 +38,11 @@ where a short test passed. Give it small tasks first.
 ## Other coding agents
 The Agent cell can also name another coding agent: `codex`, `agy` (Antigravity), or one with a model, as in
 `codex:<model>` and `agy:<model>`. Use them in the tables above like any other value.
-The orchestrator runs `codex` and `agy` rows itself as workers, like `claude` rows: in an Orca tab (Orca mode),
-or with `codex exec` or `agy -p` in its own worktree (subagent mode). Antigravity models: run `agy models`. The task's row, Scope and Verify are the same for every agent.
+Whichever agent runs `/orca-orchestrator` (`claude`, `agy`, or `codex`) is the orchestrator:
+- With Orca running: it launches `claude`, `codex`, and `agy` workers via `orca` CLI (`--agent claude`, `--agent codex`, `--agent antigravity`).
+- Without Orca: agents invoke each other directly in their own worktrees (`Agent` / `invoke_subagent`, `claude -p`, `codex exec`, `agy -p`).
+Antigravity models: run `agy models`. The task's row, Scope and Verify are the same for every agent.
 
 ## When a task comes back BLOCKED
 After a real attempt, relaunch it one step up: `claude:haiku` -> `claude:sonnet` -> `claude:opus`.
-A task that another vendor's model could not finish goes to `claude:opus`. That includes `codex` tasks.
+A task that another vendor's model could not finish goes to `claude:opus`. That includes `codex` and `agy` tasks.

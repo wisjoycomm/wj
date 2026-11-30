@@ -39,7 +39,7 @@ func TestInitRemoveKeepsWhatTheUserWrote(t *testing.T) {
 	if !strings.Contains(readText(t, plan), "T-01") {
 		t.Fatal("edited PLAN.md was removed")
 	}
-	for _, rel := range []string{"CLAUDE.md", ".claude/skills", ".claude/agents", "PLAN-ARCHIVE.md"} {
+	for _, rel := range []string{"CLAUDE.md", "GEMINI.md", ".claude/skills", ".claude/agents", ".agents", "PLAN-ARCHIVE.md"} {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); !os.IsNotExist(err) {
 			t.Errorf("%s still there: %v", rel, err)
 		}
@@ -94,5 +94,30 @@ func TestRemoveWjBlocks(t *testing.T) {
 	broken := "a\n" + blockBegin("go") + "\nno end\n"
 	if got, count := removeWjBlocks(broken); count != 0 || got != broken {
 		t.Fatalf("unterminated block changed: %q (%d)", got, count)
+	}
+}
+
+func TestInitRemoveKeepsUserAntigravityHooksAndSkills(t *testing.T) {
+	var moved []string
+	fakeTrash(t, &moved)
+	root := t.TempDir()
+	skillsPath := filepath.Join(root, ".agents", "skills.json")
+	hooksPath := filepath.Join(root, ".agents", "hooks.json")
+	writeTestFile(t, skillsPath, `{"entries":[{"path":"custom/skills"}]}`)
+	writeTestFile(t, hooksPath, `{"my-lint":{"PostToolUse":[{"matcher":"run_command","hooks":[{"type":"command","command":"echo ok"}]}]}}`)
+
+	runInitIn(t, root, "-type", "go")
+	runInitIn(t, root, "-remove")
+
+	skills := readText(t, skillsPath)
+	if strings.Contains(skills, ".claude/skills") || !strings.Contains(skills, "custom/skills") {
+		t.Errorf("skills.json = %s", skills)
+	}
+	hooks := readText(t, hooksPath)
+	if strings.Contains(hooks, "wj-guard") || !strings.Contains(hooks, "my-lint") {
+		t.Errorf("hooks.json = %s", hooks)
+	}
+	if _, err := os.Stat(filepath.Join(root, "GEMINI.md")); !os.IsNotExist(err) {
+		t.Error("GEMINI.md should be removed")
 	}
 }
