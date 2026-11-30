@@ -3,6 +3,11 @@
 What changed for your projects and for you, newest first, a few lines per version. `wj init` shows the entries
 newer than the kit a project was set up with.
 
+## 0.2.19
+- Antigravity compatibility in `wj init` (and `-lite` / `-remove`), `wj doctor`, `wj verify`, `wj check` and `wj map`: installs `GEMINI.md`, `.agents/skills.json`, `.agents/hooks.json`, and updates `wj guard` to enforce `.claude/settings.json` `Read`/`Edit` deny rules (including `.env`, `~/.ssh`, `~/.aws`) for both Claude Code and Antigravity.
+- Symmetric `/orca-orchestrator` and `/orca-dream` across Claude Code, Antigravity (`agy`) and Codex: whichever agent runs `/orca-orchestrator` becomes the orchestrator (using Orca when running, or direct `Agent`/`invoke_subagent`/`claude -p`/`codex exec`/`agy -p` without Orca), with shared `.agents/skills/` wrappers (`orca-orchestrator`, `orca-dream`, `review-branch`) and `.agents/skills.json` excluding wrapped skills to prevent duplicates.
+- `wj digest` now reads Codex (`sessions/` and `archived_sessions/`) and Antigravity (`transcript_full.jsonl` / `transcript.jsonl`) transcripts alongside Claude Code, and decodes percent-encoded Windows workspace URIs (`file:///d%3A/...`) in Antigravity conversation metadata.
+
 ## 0.2.18
 - `wj plan prefix SON` gives this machine its own task ID prefix, so two people planning on two branches no longer
   hand out the same ID: new tasks are `SON-01`, `SON-02`... It writes `SON <your git name>` to
