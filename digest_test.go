@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -218,5 +219,216 @@ func TestDigestListsWaste(t *testing.T) {
 	quiet.print(&out, "shop", 7)
 	if strings.Contains(out.String(), "WASTE") {
 		t.Errorf("empty waste section printed:\n%s", out.String())
+	}
+}
+
+func codexLine(t *testing.T, when time.Time, typ string, payload any) string {
+	t.Helper()
+	raw, err := json.Marshal(map[string]any{
+		"timestamp": when.UTC().Format(time.RFC3339Nano),
+		"type":      typ,
+		"payload":   payload,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func TestDigestReadsCodexSessions(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
+	t.Setenv("ANTIGRAVITY_DATA_DIR", filepath.Join(home, ".gemini", "antigravity"))
+	repo := filepath.Join(t.TempDir(), "shop")
+	other := filepath.Join(t.TempDir(), "other")
+	for _, dir := range []string{filepath.Join(repo, ".git"), filepath.Join(other, ".git")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().Add(-time.Hour)
+	big := strings.Repeat("x", 4*bigResultTokens)
+
+	s1 := strings.Join([]string{
+		codexLine(t, now, "session_meta", map[string]any{"id": "codex111-aaaa", "cwd": repo}),
+		codexLine(t, now.Add(time.Second), "turn_context", map[string]any{"cwd": repo, "model": "gpt-5.4"}),
+		codexLine(t, now.Add(2*time.Second), "token_usage_record", map[string]any{"usage": map[string]any{"input_tokens": 12000}}),
+		codexLine(t, now.Add(3*time.Second), "response_item", map[string]any{"type": "function_call", "name": "exec_command", "call_id": "c1", "arguments": `{"cmd":"npm test -- --run 1"}`}),
+		codexLine(t, now.Add(4*time.Second), "response_item", map[string]any{"type": "function_call_output", "call_id": "c1", "output": `{"output":"Error: vitest missing (run 1)\n","metadata":{"exit_code":1}}`}),
+		codexLine(t, now.Add(5*time.Second), "response_item", map[string]any{"type": "function_call", "name": "apply_patch", "call_id": "c2", "arguments": filepath.Join(repo, "cart.ts")}),
+		codexLine(t, now.Add(6*time.Second), "response_item", map[string]any{"type": "function_call_output", "call_id": "c2", "output": "Permission to run command was denied."}),
+		codexLine(t, now.Add(7*time.Second), "response_item", map[string]any{"type": "function_call", "name": "exec_command", "call_id": "c3", "arguments": `{"cmd":"cat dump.log"}`}),
+		codexLine(t, now.Add(8*time.Second), "response_item", map[string]any{"type": "function_call_output", "call_id": "c3", "output": big}),
+		codexLine(t, now.Add(9*time.Second), "response_item", map[string]any{"type": "message", "role": "assistant", "content": []any{map[string]any{"type": "output_text", "text": "TASK: T-03 | STATUS: PARTIAL | SUMMARY: tests need vitest"}}}),
+	}, "\n") + "\n"
+	writeTestFile(t, filepath.Join(home, ".codex", "sessions", "2026", "rollout-codex111.jsonl"), s1)
+
+	s2 := strings.Join([]string{
+		codexLine(t, now.Add(10*time.Minute), "session_meta", map[string]any{"id": "codex222-bbbb", "cwd": repo}),
+		codexLine(t, now.Add(11*time.Minute), "turn_context", map[string]any{"cwd": repo}),
+		codexLine(t, now.Add(12*time.Minute), "response_item", map[string]any{"type": "function_call", "name": "exec_command", "call_id": "c4", "arguments": `{"cmd":"npm test -- --run 2"}`}),
+		codexLine(t, now.Add(13*time.Minute), "response_item", map[string]any{"type": "function_call_output", "call_id": "c4", "output": "Exit code: 1\nError: vitest missing (run 2)"}),
+	}, "\n") + "\n"
+	writeTestFile(t, filepath.Join(home, ".codex", "archived_sessions", "rollout-codex222.jsonl"), s2)
+
+	foreign := strings.Join([]string{
+		codexLine(t, now, "session_meta", map[string]any{"id": "foreign-cccc", "cwd": other}),
+		codexLine(t, now.Add(time.Second), "response_item", map[string]any{"type": "function_call", "name": "exec_command", "call_id": "cf", "arguments": `{"cmd":"make deploy"}`}),
+		codexLine(t, now.Add(2*time.Second), "response_item", map[string]any{"type": "function_call_output", "call_id": "cf", "output": "Exit code: 2\nmake failed"}),
+	}, "\n") + "\n"
+	writeTestFile(t, filepath.Join(home, ".codex", "sessions", "2026", "rollout-foreign.jsonl"), foreign)
+
+	report := readDigestAll(home, repo, time.Now().AddDate(0, 0, -7))
+	var out bytes.Buffer
+	report.print(&out, "shop", 7)
+	text := out.String()
+
+	for _, want := range []string{
+		"2 sessions + 0 subagents, 3 tool errors (1 denied), handovers: 0 pass, 1 not",
+		"2x in 2 sessions  exec_command `npm test -- --run 1` -> Error: vitest missing (run 1)",
+		"sessions: codex111, codex222",
+		"1x in 1 sessions  apply_patch",
+		"codex111  TASK: T-03 | STATUS: PARTIAL",
+		"WASTE",
+		"BIG RESULTS (one tool result of 8.0k+ tokens): 1 results, ~8.0k tokens",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "make deploy") || strings.Contains(text, "foreign") {
+		t.Errorf("foreign Codex session leaked:\n%s", text)
+	}
+	out.Reset()
+	if err := report.printSession(&out, "codex222"); err != nil {
+		t.Fatal(err)
+	}
+	if detail := out.String(); !strings.Contains(detail, "vitest missing (run 2)") || strings.Contains(detail, "apply_patch") {
+		t.Errorf("-session mismatch:\n%s", detail)
+	}
+}
+
+func agStep(t *testing.T, idx int, when time.Time, fields map[string]any) string {
+	t.Helper()
+	m := map[string]any{
+		"step_index": idx,
+		"source":     "MODEL",
+		"status":     "DONE",
+		"created_at": when.UTC().Format(time.RFC3339Nano),
+	}
+	for k, v := range fields {
+		m[k] = v
+	}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func doubleJSONString(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
+func TestDigestReadsAntigravitySessions(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
+	agRoot := filepath.Join(home, ".gemini", "antigravity")
+	t.Setenv("ANTIGRAVITY_DATA_DIR", agRoot)
+
+	repo := filepath.Join(t.TempDir(), "shop")
+	other := filepath.Join(t.TempDir(), "other")
+	for _, dir := range []string{filepath.Join(repo, ".git"), filepath.Join(other, ".git")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().Add(-time.Hour)
+	convDir := filepath.Join(agRoot, "conversations")
+	brainDir := filepath.Join(agRoot, "brain")
+
+	mainDB := newAgDB(t, filepath.Join(convDir, "agmain11-1111.db"))
+	mainDB.exec("insert into trajectory_metadata_blob values ('main', ?)", []byte(pb{}.str(7, "file:///"+strings.ReplaceAll(filepath.ToSlash(repo), ":", "%3A"))))
+
+	subDB := newAgDB(t, filepath.Join(convDir, "agsub222-2222.db"))
+	subDB.exec("insert into trajectory_metadata_blob values ('sub', ?)", []byte(pb{}.str(5, "agmain11-1111").msg(8, pb{}.str(1, "research").str(2, "T-04 review"))))
+
+	otherDB := newAgDB(t, filepath.Join(convDir, "agother3-3333.db"))
+	otherDB.exec("insert into trajectory_metadata_blob values ('other', ?)", []byte(pb{}.str(7, "file:///"+filepath.ToSlash(other))))
+
+	file := filepath.Join(repo, "src", "cart.ts")
+	rangedFile := filepath.Join(repo, "src", "big.ts")
+	big := strings.Repeat("y", 4*bigResultTokens)
+
+	mainTranscript := strings.Join([]string{
+		agStep(t, 1, now, map[string]any{"type": "USER_INPUT", "content": "<USER_REQUEST>\nFix shop tests\n</USER_REQUEST>"}),
+		agStep(t, 2, now.Add(time.Second), map[string]any{
+			"type": "PLANNER_RESPONSE", "input_tokens": 5000, "cache_read_tokens": 9000,
+			"tool_calls": []any{
+				map[string]any{"name": "run_command", "args": map[string]any{"CommandLine": doubleJSONString("go test ./...")}},
+				map[string]any{"name": "edit_file", "args": map[string]any{"TargetFile": doubleJSONString(file)}},
+				map[string]any{"name": "read_file", "args": map[string]any{"Path": doubleJSONString(file)}},
+				map[string]any{"name": "read_file", "args": map[string]any{"Path": doubleJSONString(file)}},
+				map[string]any{"name": "read_file", "args": map[string]any{"Path": doubleJSONString(file)}},
+				map[string]any{"name": "read_file", "args": map[string]any{"Path": doubleJSONString(rangedFile), "StartLine": 1, "EndLine": 100}},
+				map[string]any{"name": "run_command", "args": map[string]any{"CommandLine": doubleJSONString("cat huge.txt")}},
+			},
+		}),
+		agStep(t, 3, now.Add(2*time.Second), map[string]any{"type": "GENERIC", "content": "Created At: x\nCommand exited with code 1.\n\nCommand output:\n--- FAIL: TestPrice\nFAIL\tshop/cart"}),
+		agStep(t, 4, now.Add(3*time.Second), map[string]any{"type": "GENERIC", "status": "ERROR", "error": "Permission to edit blocked by hook", "content": "denied"}),
+		agStep(t, 5, now.Add(4*time.Second), map[string]any{"type": "GENERIC", "content": "ok"}),
+		agStep(t, 6, now.Add(5*time.Second), map[string]any{"type": "GENERIC", "content": "ok"}),
+		agStep(t, 7, now.Add(6*time.Second), map[string]any{"type": "GENERIC", "content": "ok"}),
+		agStep(t, 8, now.Add(7*time.Second), map[string]any{"type": "GENERIC", "content": "ok"}),
+		agStep(t, 9, now.Add(8*time.Second), map[string]any{"type": "GENERIC", "content": big}),
+	}, "\n") + "\n"
+	writeTestFile(t, filepath.Join(brainDir, "agmain11-1111", ".system_generated", "logs", "transcript_full.jsonl"), mainTranscript)
+
+	subTranscript := strings.Join([]string{
+		agStep(t, 1, now.Add(time.Minute), map[string]any{
+			"type":       "PLANNER_RESPONSE",
+			"tool_calls": []any{map[string]any{"name": "run_command", "args": map[string]any{"CommandLine": doubleJSONString("go test ./...")}}},
+		}),
+		agStep(t, 2, now.Add(2*time.Minute), map[string]any{"type": "GENERIC", "content": "Command exited with code 1.\n\nCommand output:\n--- FAIL: TestPrice"}),
+		agStep(t, 3, now.Add(3*time.Minute), map[string]any{"type": "PLANNER_RESPONSE", "content": "TASK: T-04 | STATUS: BLOCKED | FILES: src/cart.ts | SUMMARY: TestPrice broken"}),
+	}, "\n") + "\n"
+	writeTestFile(t, filepath.Join(brainDir, "agsub222-2222", ".system_generated", "logs", "transcript.jsonl"), subTranscript)
+
+	otherTranscript := agStep(t, 1, now, map[string]any{"type": "PLANNER_RESPONSE", "tool_calls": []any{map[string]any{"name": "run_command", "args": map[string]any{"CommandLine": doubleJSONString("make deploy")}}}}) + "\n" +
+		agStep(t, 2, now.Add(time.Second), map[string]any{"type": "GENERIC", "status": "ERROR", "error": "foreign boom", "content": "foreign boom"}) + "\n"
+	writeTestFile(t, filepath.Join(brainDir, "agother3-3333", ".system_generated", "logs", "transcript.jsonl"), otherTranscript)
+
+	report := readDigestAll(home, repo, time.Now().AddDate(0, 0, -7))
+	var out bytes.Buffer
+	report.print(&out, "shop", 7)
+	text := out.String()
+
+	for _, want := range []string{
+		"1 sessions + 1 subagents, 3 tool errors (1 denied), handovers: 0 pass, 1 not",
+		"2x in 2 sessions  run_command `go test ./...` -> --- FAIL: TestPrice",
+		fmt.Sprintf("sessions: agmain11, agmain11/%s", shortID("agsub222-2222")),
+		"1x in 1 sessions  edit_file",
+		"TASK: T-04 | STATUS: BLOCKED",
+		"research: T-04 review",
+		"BIG RESULTS (one tool result of 8.0k+ tokens): 1 results, ~8.0k tokens",
+		"3x  agmain11  ./src/cart.ts",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "big.ts") || strings.Contains(text, "foreign boom") {
+		t.Errorf("unexpected leak in:\n%s", text)
+	}
+	out.Reset()
+	if err := report.printSession(&out, "agmain11/"+shortID("agsub222-2222")); err != nil {
+		t.Fatal(err)
+	}
+	if detail := out.String(); !strings.Contains(detail, "TestPrice") || strings.Contains(detail, "Permission to edit") {
+		t.Errorf("-session mismatch:\n%s", detail)
+	}
+	if got := fileURLPath("file:///d%3A/Tools/my%20app"); got != filepath.FromSlash("d:/Tools/my app") {
+		t.Errorf("fileURLPath = %q", got)
 	}
 }

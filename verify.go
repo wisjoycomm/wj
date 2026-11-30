@@ -71,7 +71,7 @@ var (
 		"PYTHONUTF8=1", "PYTHONIOENCODING=utf-8", "PYTHONDONTWRITEBYTECODE=1"}
 	// sharedFiles belong to the whole project: a worker changes them only when
 	// its task's Scope names them.
-	sharedFiles = []string{"AGENTS.md", "CLAUDE.md", "PLAN-ARCHIVE.md", ".claude/"}
+	sharedFiles = []string{"AGENTS.md", "CLAUDE.md", "GEMINI.md", "PLAN-ARCHIVE.md", ".claude/", ".agents/"}
 )
 
 func runVerify(args []string, out io.Writer) error {

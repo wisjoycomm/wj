@@ -77,6 +77,9 @@ func readFixedContext(root, home string) fixedContext {
 	load(filepath.Join(root, ".claude", "CLAUDE.md"), ".claude/CLAUDE.md", 0)
 	load(filepath.Join(root, "CLAUDE.local.md"), "CLAUDE.local.md", 0)
 	load(filepath.Join(home, ".claude", "CLAUDE.md"), "~/.claude/CLAUDE.md", 0)
+	load(filepath.Join(root, "GEMINI.md"), "GEMINI.md", 0)
+	load(filepath.Join(home, ".gemini", "GEMINI.md"), "~/.gemini/GEMINI.md", 0)
+	load(filepath.Join(home, ".gemini", "AGENTS.md"), "~/.gemini/AGENTS.md", 0)
 	if data, err := os.ReadFile(filepath.Join(memoryDir(mainRepoRoot(root)), "MEMORY.md")); err == nil && len(data) > 0 {
 		ctx.rules = append(ctx.rules, contextItem{"memory index MEMORY.md", len(data) / 4})
 	}
@@ -84,8 +87,12 @@ func readFixedContext(root, home string) fixedContext {
 	for _, source := range []struct{ dir, label, pattern string }{
 		{filepath.Join(root, ".claude", "skills"), "skill ", filepath.Join("*", "SKILL.md")},
 		{filepath.Join(home, ".claude", "skills"), "skill ~/", filepath.Join("*", "SKILL.md")},
+		{filepath.Join(root, ".agents", "skills"), "skill ", filepath.Join("*", "SKILL.md")},
+		{filepath.Join(home, ".gemini", "config", "skills"), "skill ~/", filepath.Join("*", "SKILL.md")},
 		{filepath.Join(root, ".claude", "agents"), "agent ", "*.md"},
 		{filepath.Join(home, ".claude", "agents"), "agent ~/", "*.md"},
+		{filepath.Join(root, ".agents", "agents"), "agent ", "*.md"},
+		{filepath.Join(home, ".gemini", "config", "agents"), "agent ~/", "*.md"},
 	} {
 		files, _ := filepath.Glob(filepath.Join(source.dir, source.pattern))
 		for _, file := range files {
@@ -222,7 +229,8 @@ func checkKit(env doctorEnv) []doctorFinding {
 	if !hasKit {
 		// Only a project that already works with an agent is told about the kit.
 		_, claudeErr := os.Stat(filepath.Join(root, "CLAUDE.md"))
-		if settingsErr != nil && claudeErr != nil && len(agents) == 0 {
+		_, geminiErr := os.Stat(filepath.Join(root, "GEMINI.md"))
+		if settingsErr != nil && claudeErr != nil && geminiErr != nil && !isDir(filepath.Join(root, ".agents")) && len(agents) == 0 {
 			return nil
 		}
 		return []doctorFinding{{
@@ -239,8 +247,10 @@ func checkKit(env doctorEnv) []doctorFinding {
 		}
 	}
 	// A project set up with -lite stays lite: doctor adds nothing that needs wj.
+	_, agyHooksErr := os.Stat(filepath.Join(root, ".agents", "hooks.json"))
 	lite := !strings.Contains(string(agents), blockBegin("orca")) &&
-		!isDir(filepath.Join(root, ".claude", "skills", "orca-orchestrator"))
+		!isDir(filepath.Join(root, ".claude", "skills", "orca-orchestrator")) &&
+		agyHooksErr != nil
 	changes, err := planInit(root, stacks, false, lite)
 	if err != nil {
 		return nil

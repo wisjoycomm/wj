@@ -43,7 +43,7 @@ func runInitRemove(root string, dry bool, out io.Writer) error {
 	}
 	fmt.Fprintln(out, "\nGiữ lại: .gitignore, .claude/settings.local.json (memory), file bạn đã sửa và phần bạn tự viết.")
 	if !dry {
-		fmt.Fprintln(out, "File đã gỡ nằm trong thùng rác. Mở lại Claude Code để nó nhận settings mới.")
+		fmt.Fprintln(out, "File đã gỡ nằm trong thùng rác. Mở lại Claude Code / Antigravity để nhận settings mới.")
 	}
 	return nil
 }
@@ -59,7 +59,8 @@ func planRemove(root string) ([]initChange, error) {
 				return err
 			}
 			rel := kitTarget(strings.TrimPrefix(path, layer+"/"))
-			if rel == "AGENTS.md" || rel == "rules.md" || rel == ".claude/settings.json" || seen[rel] {
+			if rel == "AGENTS.md" || rel == "rules.md" || rel == ".claude/settings.json" ||
+				rel == antigravitySkillsRel || rel == antigravityHooksRel || seen[rel] {
 				return nil
 			}
 			seen[rel] = true
@@ -112,6 +113,20 @@ func planRemove(root string) ([]initChange, error) {
 	}
 	if ok {
 		changes = append(changes, settings)
+	}
+	agySkills, ok, err := planRemoveAntigravitySkills(root)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		changes = append(changes, agySkills)
+	}
+	agyHooks, ok, err := planRemoveAntigravityHooks(root)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		changes = append(changes, agyHooks)
 	}
 	sort.Slice(changes, func(i, j int) bool { return changes[i].path < changes[j].path })
 	return changes, nil
@@ -218,6 +233,70 @@ func planRemoveSettings(root string) (initChange, bool, error) {
 		return initChange{}, false, err
 	}
 	return initChange{path: path, text: buf.String(), write: true, status: "bỏ hook wj guard và quyền Orca"}, true, nil
+}
+
+func planRemoveAntigravitySkills(root string) (initChange, bool, error) {
+	path := filepath.Join(root, filepath.FromSlash(antigravitySkillsRel))
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return initChange{}, false, nil
+	}
+	doc, err := readConfig(path)
+	if err != nil {
+		return initChange{}, false, fmt.Errorf("file %s bị lỗi cú pháp; tool không sửa nó", path)
+	}
+	entries, isList := doc["entries"].([]any)
+	if !isList {
+		return initChange{path: path, status: "giữ nguyên (không có phần của wj)"}, true, nil
+	}
+	var kept []any
+	removed := false
+	for _, item := range entries {
+		entry, _ := item.(map[string]any)
+		if entry != nil && entry["path"] == ".claude/skills" {
+			removed = true
+			continue
+		}
+		kept = append(kept, item)
+	}
+	if !removed {
+		return initChange{path: path, status: "giữ nguyên (không có phần của wj)"}, true, nil
+	}
+	if len(kept) == 0 {
+		delete(doc, "entries")
+	} else {
+		doc["entries"] = kept
+	}
+	if len(doc) == 0 {
+		return initChange{path: path, remove: true, status: "gỡ (chỉ có phần của wj)"}, true, nil
+	}
+	text, err := encodeConfigJSON(doc)
+	if err != nil {
+		return initChange{}, false, err
+	}
+	return initChange{path: path, text: text, write: true, status: "bỏ .claude/skills"}, true, nil
+}
+
+func planRemoveAntigravityHooks(root string) (initChange, bool, error) {
+	path := filepath.Join(root, filepath.FromSlash(antigravityHooksRel))
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return initChange{}, false, nil
+	}
+	doc, err := readConfig(path)
+	if err != nil {
+		return initChange{}, false, fmt.Errorf("file %s bị lỗi cú pháp; tool không sửa nó", path)
+	}
+	if _, exists := doc["wj-guard"]; !exists {
+		return initChange{path: path, status: "giữ nguyên (không có phần của wj)"}, true, nil
+	}
+	delete(doc, "wj-guard")
+	if len(doc) == 0 {
+		return initChange{path: path, remove: true, status: "gỡ (chỉ có phần của wj)"}, true, nil
+	}
+	text, err := encodeConfigJSON(doc)
+	if err != nil {
+		return initChange{}, false, err
+	}
+	return initChange{path: path, text: text, write: true, status: "bỏ hook wj guard"}, true, nil
 }
 
 // unmergeSettings is mergeSettings run backwards for one kit layer. It

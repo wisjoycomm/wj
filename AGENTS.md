@@ -1,7 +1,7 @@
 <!-- wj:begin base -->
 # AGENTS.md
 
-Rules for every coding agent in this repo. Claude Code has extra notes in CLAUDE.md.
+Rules for every coding agent in this repo. Claude Code has extra notes in CLAUDE.md; Antigravity in GEMINI.md.
 
 ## Read less
 - Find before you read: locate files and symbols first. A file you only look something up in: read the lines you need.
@@ -63,6 +63,6 @@ If the same build or test check fails 3 times in a row, stop and report the exac
 - Ask me before deleting anything you did not create in this task.
 - Tasks live in `PLAN.md`, one table. Grep it for `^\| [A-Z]+-` with `-n`; don't read the whole file.
 - Never read or search `PLAN-ARCHIVE.md`. For an old task Grep the ID in it with `head_limit` 5.
-- Parallel workers each run in their own git worktree and follow `.claude/agents/orca-worker.md`: Orca sessions started with the `orca` CLI, or `orca-worker` subagents when Orca is not running.
-- Claude Code skills: `/orca-orchestrator <goal>` plans tasks into PLAN.md, then `/orca-orchestrator go` runs them as workers. `/orca-dream` reviews past sessions and memory, and proposes changes.
+- Run `/orca-orchestrator <goal>` in Claude Code, Antigravity or Codex: whichever agent runs it is the orchestrator. With Orca running it launches `claude`, `codex` and `agy` workers via `orca` CLI; without Orca agents launch each other directly (`Agent`/`invoke_subagent`, `claude -p`, `codex exec`, `agy -p`).
+- `/orca-dream` reviews past sessions and memory; `/review-branch` runs read-only cross-agent code review.
 <!-- wj:end orca -->

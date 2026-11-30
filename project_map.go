@@ -65,7 +65,7 @@ func writeProjectMap(root string, now time.Time) (folders, added int, err error)
 	}
 	var files []string
 	for _, name := range strings.Split(list, "\x00") {
-		if name == "" || strings.HasSuffix(name, ".meta") || strings.HasPrefix(name, ".claude/") || strings.HasPrefix(name, ".tmp/") {
+		if name == "" || strings.HasSuffix(name, ".meta") || strings.HasPrefix(name, ".claude/") || strings.HasPrefix(name, ".agents/") || strings.HasPrefix(name, ".tmp/") {
 			continue
 		}
 		files = append(files, name)

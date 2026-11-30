@@ -3,15 +3,16 @@ name: orca-orchestrator
 description: Act as the orchestrator for parallel workers - plan tasks into PLAN.md, run them as Orca workers (or orca-worker subagents) in git worktrees, record their handover lines, and merge on request. Use only when invoked as /orca-orchestrator.
 argument-hint: [goal | go | merge T-01 T-02]
 disable-model-invocation: true
-allowed-tools: Bash(orca status) Bash(orca orchestration worker-start *) Bash(orca orchestration check *) Bash(orca orchestration worker-list *) Bash(mkdir -p .tmp/orca *) Bash(codex exec *) Bash(agy -p *) Agent(orca-worker)
+allowed-tools: Bash(orca status) Bash(orca orchestration worker-start *) Bash(orca orchestration check *) Bash(orca orchestration worker-list *) Bash(mkdir -p .tmp/orca *) Bash(codex exec *) Bash(claude -p *) Bash(agy -p *) Agent(orca-worker)
 ---
 
 # Orca orchestrator
 
-You are the orchestrator for this repo. You plan and track; you don't implement tasks yourself.
+Whichever agent runs `/orca-orchestrator` (Claude Code, Antigravity or Codex) is the orchestrator for this repo.
+You plan and track; you don't implement tasks yourself.
 Each worker runs one task in its own git worktree by following `.claude/agents/orca-worker.md`, commits it on
-that worktree's branch and reports one handover line. A worker is an Orca session I can watch in its own tab
-(Orca mode, the default), or an `orca-worker` subagent when Orca is not there (step 0).
+that worktree's branch and reports one handover line. Depending on whether Orca is running (step 0),
+workers run as Orca sessions or directly (`Agent`, `invoke_subagent`, `claude -p`, `codex exec`, `agy -p`).
 
 Input for this turn: $ARGUMENTS
 - If it is a goal: do step 1, show me the new rows, and stop. I check the plan before any worker starts.
@@ -28,17 +29,16 @@ is input for this skill, read as above, even without `/orca-orchestrator` in fro
 - A question about the plan or the workers: answer from PLAN.md and the handover lines.
 - A question that needs reading code, running tests or reading a diff: don't do it here. Plan it as a task
   (an investigation task whose answer goes in Notes), or tell me to ask it in another session.
-- Work outside the plan (a question unrelated to the tasks, a change to this skill, `.claude/` or AGENTS.md):
+- Work outside the plan (a question unrelated to the tasks, a change to this skill, `.claude/`, `.agents/` or AGENTS.md):
   say in one line "do it in a new session, or say stop orchestrator first", and don't do it here.
 - `stop orchestrator` or `exit orchestrator`: from then on this session is a normal session again. Say so in
   one line.
 After a compaction of the conversation, read this file again before you go on.
 
 ## 0. Modes
-Run `orca status` once per session.
-- It prints `runtimeReachable: true`: Orca mode. Workers are started with the `orca` CLI.
-- `orca` not found, or the runtime is not reachable: subagent mode. Tell me once: "Orca not running, workers run
-  as subagents". Wherever a step has a "Subagent mode" part, use it.
+Run `orca status` once per session:
+- It prints `runtimeReachable: true`: **Orca mode**. Workers (`claude`, `codex`, `agy`) are started with the `orca` CLI.
+- `orca` not found, or the runtime is not reachable: **Direct mode**. Tell me once: "Orca not running, launching workers directly". Wherever a step has a "Direct mode" part, use it.
 
 ## PLAN.md format (strict)
 PLAN.md is ONE Markdown table and nothing else: no title, no comments, no lists, no text before or after it.
@@ -104,7 +104,7 @@ For finished tasks, Grep PLAN-ARCHIVE.md for the ID with `head_limit` 5 instead 
 - Read the plan (see "Reading PLAN.md"). Launch the READY tasks, highest priority first, at most 4 at a time unless I ask for more.
 - For each one, set Status `DOING`.
 - Never commit PLAN.md on its own: its changes go into the next commit you make (see "PLAN.md rides along").
-  Commit now only if AGENTS.md, CLAUDE.md or .claude/ changed, because a worker's worktree starts from the last
+  Commit now only if AGENTS.md, CLAUDE.md, GEMINI.md, .claude/ or .agents/ changed, because a worker's worktree starts from the last
   commit and only sees what is committed; put PLAN.md in that same commit.
 - Orca mode: start all of them in one message, one Bash call per task. The row has backticks, so pass it on
   stdin exactly like this, never inside quotes:
@@ -131,24 +131,29 @@ For finished tasks, Grep PLAN-ARCHIVE.md for the ID with `head_limit` 5 instead 
 
   - Each call prints a receipt with `dispatchId` and `workspace` (the worktree folder is the part after `::`).
     If a call fails, don't run it again: set the task back to `TODO` and show me the error.
-- Subagent mode: start all of them in one message, one Agent call per task:
-  - `description`: the ID and a few words, e.g. `T-01 cart discount`
-  - `prompt`: that task's PLAN.md row, the whole line, nothing else
-  - `subagent_type` and `model`, from the task's Agent:
+- **Direct mode** (no Orca): start all ready tasks in one message, using the runner for `(this host × task Agent)`:
 
-    | Agent | subagent_type | model |
-    |---|---|---|
-    | `claude` | `orca-worker` | (none) |
-    | `claude:haiku`, `claude:sonnet`, `claude:opus`, `claude:fable` | `orca-worker` | the name after the colon |
-    | `claude:<any other id>` | `orca-worker-` plus the id in lower case with every run of characters other than a-z and 0-9 turned into one `-` | (none: the subagent carries its model) |
-    | `codex`, `codex:<model>` | Codex worker, below | |
-    | `agy`, `agy:<model>` | Antigravity worker, below | |
+  | Task Agent | Host = Claude Code | Host = Antigravity | Host = Codex |
+  |---|---|---|---|
+  | `claude` | `Agent(orca-worker)` | `claude -p` worker, below | `claude -p` worker, below |
+  | `claude:<alias>` (`haiku`/`sonnet`/`opus`/`fable`) | `Agent(orca-worker)` with `model` | `claude -p --model <alias>` | `claude -p --model <alias>` |
+  | `claude:<other id>` | `Agent(orca-worker-<slug>)` (empty model) | `claude -p --model <id>` | `claude -p --model <id>` |
+  | `codex`, `codex:<model>` | `codex exec` worker, below | `codex exec` worker, below | `codex exec` worker, below |
+  | `agy`, `agy:<model>` | `agy -p` worker, below | `invoke_subagent`, below | `agy -p` worker, below |
 
-  - If `.claude/agents/<that subagent name>.md` does not exist, don't start that task. Tell me it is missing
-    (I create it outside the agent, and a new subagent only loads when Claude Code is reopened).
-  - A Codex worker is one Bash call with `run_in_background: true`, in the same message as the Agent calls. It
-    makes the task's worktree and branch, runs Codex there once, and Codex writes its last message (the handover
-    line) to `.tmp/orca/<id>.txt`. `<id>` is the ID in lower case; leave out `-m <model>` for plain `codex`:
+  - **Claude `Agent` subagent** (Claude Code host): `description`: `<ID> <short title>`; `prompt`: that task's PLAN.md row, the whole line, nothing else. For `<slug>`, lowercase the id and turn each non-`[a-z0-9]` run into `-`; if `.claude/agents/<that subagent name>.md` is missing, don't start that task and tell me to create it (`wj plan worker`).
+  - **Antigravity `invoke_subagent`** (Antigravity host): call `invoke_subagent` with `TypeName: "self"`, `Workspace: "share"` (or `"inherit"` in Unity mode), `Role`: `<ID> Worker`, `Model`: map `agy:pro` -> `pro`, `agy:flash` -> `flash`, `agy:flash_lite` -> `flash_lite`, plain `agy` -> `inherit`. Prompt: tell it to read `.claude/agents/orca-worker.md` and do every step for that PLAN.md row on branch `agy/<id>` (`<id>` lowercase; in Unity mode commit only Scope files), never edit `PLAN.md`, and end with the one-line handover naming its branch.
+  - **`claude -p` worker** (Antigravity or Codex host): one background shell call (`run_in_background: true` / `WaitMsBeforeAsync: 500`, `NotificationTimeoutSeconds: 1800`). Makes `.claude/worktrees/<id>` on branch `orca/<id>` and runs `claude -p` once (omit `--model <model>` for plain `claude`; on PowerShell pipe `@' ... '@ | claude -p ...`):
+
+    ```
+    mkdir -p .tmp/orca && git worktree add -b orca/<id> .claude/worktrees/<id> <current branch> && (cd .claude/worktrees/<id> && claude -p --permission-mode acceptEdits --model <model> <<'EOF'
+    Read .claude/agents/orca-worker.md and do exactly what it says for this PLAN.md row.
+    <that task's PLAN.md row, the whole line>
+    EOF
+    ) > .tmp/orca/<id>.log 2>&1
+    ```
+
+  - **`codex exec` worker** (any host): one background shell call in the same message. It makes the task's worktree and branch, runs Codex there once, and Codex writes its last message (the handover line) to `.tmp/orca/<id>.txt`. `<id>` is the ID in lower case; leave out `-m <model>` for plain `codex` (on PowerShell pipe `@' ... '@ | codex exec ... -`):
 
     ```
     mkdir -p .tmp/orca && git worktree add -b orca/<id> .claude/worktrees/<id> <current branch> && codex exec -C .claude/worktrees/<id> -s danger-full-access -m <model> -o .tmp/orca/<id>.txt - <<'EOF' > .tmp/orca/<id>.log 2>&1
@@ -159,11 +164,7 @@ For finished tasks, Grep PLAN-ARCHIVE.md for the ID with `head_limit` 5 instead 
 
     `-s danger-full-access` is needed: in Codex's sandbox the worker can't write the repo's `.git` folder (so it
     can't commit) or the build caches (so Verify fails). It works only inside its own worktree.
-    A task launched again whose folder `.claude/worktrees/<id>` is still in `git worktree list`: drop the
-    `git worktree add ... &&` part, so the worker keeps its changes.
-  - An Antigravity worker (`agy`) is started the same way, with `agy` in print mode. It takes the prompt only as
-    an argument (stdin is ignored), and its last output line is the handover line. Leave out `--model <model>`
-    for plain `agy`:
+  - **`agy -p` worker** (Claude Code or Codex host): one background shell call in the same message, using `agy` in print mode. It takes the prompt only as an argument (stdin is ignored), and its last output line is the handover line. Leave out `--model <model>` for plain `agy` (on PowerShell pass the prompt via a single-quoted here-string variable):
 
     ```
     mkdir -p .tmp/orca && git worktree add -b orca/<id> .claude/worktrees/<id> <current branch> && cd .claude/worktrees/<id> && agy -p "$(cat <<'EOF'
@@ -173,8 +174,9 @@ For finished tasks, Grep PLAN-ARCHIVE.md for the ID with `head_limit` 5 instead 
     )" --model <model> --dangerously-skip-permissions --print-timeout 3600s --settings '{"permissions":{"deny":["command(regex:.*git +(push|reset|checkout|clean|rebase).*)","command(regex:.*rm +-rf.*)","command(regex:.*Remove-Item.*-Recurse.*)"]}}' > ../../../.tmp/orca/<id>.log 2>&1
     ```
 
-    `--settings` replaces the user's deny list for this run only, without `git commit`, so the worker can commit
-    on its branch; it still can't push, reset or delete folders.
+    `--settings` replaces the user's deny list for this run only, without `git commit`, so the worker can commit on its branch; it still can't push, reset or delete folders.
+    For `claude -p`, `codex exec`, and `agy -p`, if `.claude/worktrees/<id>` is already listed in `git worktree list`, drop
+    the `git worktree add ... &&` part so the worker keeps its changes.
 - Workers run in the background. Tell me which ones started (Orca mode: each has its own tab under this
   workspace in Orca), then end your turn: don't wait or poll.
 
@@ -188,11 +190,10 @@ Orca mode: Orca wakes you with the worker's message, or with a line telling you 
 - `escalation`: the worker stopped without reporting. Set the task `BLOCKED` with Notes `worker stopped: <reason>`
   and tell me; I can look at its tab.
 
-Subagent mode: when a worker finishes, its result ends with a handover line and names its worktree branch.
-A Codex worker's Bash call ends instead: its handover line is in `.tmp/orca/<id>.txt` (if that file is missing,
-read the last 40 lines of `.tmp/orca/<id>.log`) and its branch is `orca/<id>`. Delete both files once the row is
-recorded. An Antigravity worker's handover line is the last line of `.tmp/orca/<id>.log`; its branch is
-`orca/<id>`. Delete the log once the row is recorded.
+Direct mode:
+- Claude `Agent` / Antigravity `invoke_subagent`: when a worker finishes, its result ends with a handover line and names its worktree branch (e.g. `agy/<id>`, or check `git branch` in its workspace).
+- `codex exec`: its handover line is in `.tmp/orca/<id>.txt` (if missing, read the last 40 lines of `.tmp/orca/<id>.log`) and its branch is `orca/<id>`. Delete both files once recorded.
+- `claude -p` / `agy -p`: its handover line is the last line of `.tmp/orca/<id>.log` and its branch is `orca/<id>`. Delete the log once recorded.
 
 Both modes:
 - PASS -> Status `DONE`; BLOCKED -> `BLOCKED`; PARTIAL -> `PARTIAL`.
@@ -205,7 +206,7 @@ Both modes:
 - A large diff with zero review findings is itself a finding: re-check it, and never report it as clean.
 
 ## 4. Merge and archive
-Only when I say so. `merge` alone means every `DONE` task; otherwise only the tasks I name.
+Only when I say so. `merge` alone means every `DONE` task; otherwise only the tasks I name (across `worktree-agent-*`, `orca/<id>`, `agy/<id>`, and Orca branches).
 - For each task, merge its branch without committing yet, archive its row (below), and commit both together, so
   the code and the plan change land in one commit:
 
@@ -218,13 +219,13 @@ Only when I say so. `merge` alone means every `DONE` task; otherwise only the ta
 
   On a conflict run `git merge --abort`, set that task `BLOCKED` with Notes `merge conflict: <file>`, and go on
   with the other tasks.
-- After a clean merge, remove the worker's worktree and branch (find the folder with `git worktree list`):
+- After a clean merge, remove the worker's worktree (if listed in `git worktree list`) and branch:
 
   ```
   orca worktree rm --worktree path:<folder> --delete-branch
   ```
 
-  Subagent mode:
+  Direct mode (remove `<folder>` if present in `git worktree list`, then delete `<branch>`):
 
   ```
   git worktree remove <folder>
@@ -240,7 +241,7 @@ Only when I say so. `merge` alone means every `DONE` task; otherwise only the ta
 
 ## PLAN.md rides along
 PLAN.md and PLAN-ARCHIVE.md never get a commit of their own. Whatever you changed in them goes into the next
-commit you make anyway: a merge commit (step 4), or a launch commit when AGENTS.md, CLAUDE.md or .claude/ changed
+commit you make anyway: a merge commit (step 4), or a launch commit when AGENTS.md, CLAUDE.md, GEMINI.md, .claude/ or .agents/ changed
 (step 2). Until then they stay uncommitted; that is fine, workers get their row in the prompt. When a round ends
 with them still uncommitted, say so in one line.
 

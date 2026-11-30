@@ -23,8 +23,8 @@ Kit có hai lớp, cùng một nguồn (`kit/base` và `kit/orca`):
 
 | Mức | Có gì | Agent cần `wj`? |
 |---|---|---|
-| Lite (`wj init -lite`) | `AGENTS.md`, `CLAUDE.md`, rule theo job, `.gitignore`, và `.claude/settings.json` với file cấm đọc, giới hạn output Bash, quyền git | Không |
-| Đủ (`wj init`) | Lite + skill `/orca-orchestrator` và `/orca-dream`, subagent `orca-worker`, `PLAN.md`, và một hook chặn đọc cả file dài (gọi `wj guard`, tự bỏ qua khi máy không có `wj`) | Không. Chỉ hook dùng `wj` nếu có |
+| Lite (`wj init -lite`) | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, rule theo job, `.gitignore`, `.agents/skills.json` (trỏ tới `.claude/skills`, loại trừ `orca-orchestrator` và `orca-dream`), và `.claude/settings.json` với file cấm đọc, giới hạn output Bash, quyền git | Không |
+| Đủ (`wj init`) | Lite + skill `/orca-orchestrator`, `/orca-dream` và subagent `orca-worker` trong `.claude/`, skill `/orca-orchestrator`, `/orca-dream` (wrapper) và `/review-branch` trong `.agents/skills/` (cho Antigravity và Codex), `PLAN.md`, và hook `wj guard` trong `.claude/settings.json` + `.agents/hooks.json` (tự bỏ qua khi máy không có `wj`) | Không. Chỉ hook dùng `wj` nếu có |
 
 - Lite vẫn tiết kiệm token nhờ thứ Claude Code tự cưỡng chế (rule deny, giới hạn output). Nó không có: chặn đọc cả
   file dài, chặn đường vòng qua shell (`cat .env`), và chạy task song song.
@@ -40,10 +40,10 @@ Kit có hai lớp, cùng một nguồn (`kit/base` và `kit/orca`):
 - Repo cài mức đủ, nhưng một người trong nhóm không có `wj`: hook tự bỏ qua (không báo lỗi, không chặn gì), rule
   và file cấm đọc vẫn có tác dụng. Skill và worker vốn không gọi `wj` nên chạy như bình thường.
 
-Kit nhắm vào Claude Code. Tool thêm rule chung, rule theo job, `PLAN.md`, `PLAN-ARCHIVE.md` (bảng trống),
-`.claude/settings.json`, `.gitignore`, hai skill (`/orca-orchestrator`, `/orca-dream`) và subagent `orca-worker`.
+Kit nhắm vào cả **Claude Code**, **Antigravity** (App, CLI `agy`, và IDE) và **Codex**. Tool thêm rule chung, rule theo job, `GEMINI.md`, `.agents/skills/` (`orca-orchestrator` và `orca-dream` trỏ tới bản dùng chung, `review-branch`), `.agents/skills.json` (chia sẻ skill khác từ `.claude/skills/` nhờ `exclude: ["orca-orchestrator", "orca-dream"]`), `.agents/hooks.json` (`wj guard`), `PLAN.md`, `PLAN-ARCHIVE.md` (bảng trống),
+`.claude/settings.json`, `.gitignore`, hai skill (`/orca-orchestrator`, `/orca-dream`) và subagent `orca-worker` trong `.claude/agents/`.
 Chạy lại nhiều lần được: file đã có không bị ghi đè, còn rule trong `AGENTS.md` nằm giữa hai dấu
-`<!-- wj:begin -->` nên phần tự viết được giữ nguyên.
+`<!-- wj:begin -->` nên phần tự viết được giữ nguyên. `.agents/skills.json` và `.agents/hooks.json` cũng chỉ thêm mục của wj, giữ nguyên mục và hook riêng của bạn.
 
 `.claude/settings.json` có năm phần, và tool chỉ thêm, không xoá:
 
@@ -107,29 +107,28 @@ Hai mục này chỉ là lời nhắc (tốn khoảng 220 token mỗi phiên), k
 
 ## Chặn lượt đọc tốn token: wj guard
 
-Luật "đọc ít" trong `AGENTS.md` chỉ là lời nhắc, model có thể bỏ qua. `wj guard` là hook `PreToolUse`: Claude Code
-gọi nó trước mỗi lượt Read, Bash, PowerShell; nếu lượt đó tốn token vô ích thì nó chặn và trả lý do kèm cách làm
-đúng, model tự sửa ở lượt sau. Áp dụng cho cả chat chính, subagent và worker.
+Luật "đọc ít" trong `AGENTS.md` chỉ là lời nhắc, model có thể bỏ qua. `wj guard` là hook `PreToolUse` cho cả Claude Code (`.claude/settings.json`) và Antigravity (`.agents/hooks.json`): trước mỗi lượt đọc file, sửa file hoặc chạy lệnh shell, nếu lượt đó vi phạm rule hoặc tốn token vô ích thì nó chặn và trả lý do kèm cách làm đúng, model tự sửa ở lượt sau. Áp dụng cho cả chat chính, subagent và worker.
 
 | Bị chặn | Model được bảo làm gì |
 |---|---|
-| Read một file dài hơn 500 dòng mà không có `limit`, hoặc `limit` quá 500 | Grep tìm đoạn cần, rồi Read với `offset` + `limit` |
+| Read (`Read` hoặc `read_file`/`view_file`) file dài hơn 500 dòng mà không có khoảng dòng (`limit` hoặc `StartLine`/`EndLine`), hoặc vượt 500 dòng | Tìm đoạn cần rồi đọc đúng khoảng đó (tối đa 500 dòng) |
+| Edit (`edit_file`/`write_file`... của Antigravity) vào đường dẫn có rule deny `Edit(...)` | không sửa bằng tay (vd scene/prefab Unity chỉ sửa qua MCP) |
 | `cat` / `type` / `Get-Content` in cả một file dài hơn 500 dòng | như trên |
-| `cat`, `grep`, `rg`, `head`, `tail`, `sed`, `awk`... vào đường dẫn có rule deny `Read(...)` | không đọc, kể cả qua shell |
+| `cat`, `grep`, `rg`, `head`, `tail`, `sed`, `awk`... vào đường dẫn có rule deny `Read(...)` | không đọc, kể cả qua shell (kể cả đường dẫn `~/...` như `~/.ssh`) |
 
-Không bị chặn: đọc một khoảng (`offset` + `limit`), `cat file | grep ...`, `cat file > file-khác`, `head -n 20`,
+Không bị chặn: đọc một khoảng (`offset` + `limit`, hoặc `StartLine` + `EndLine`), `cat file | grep ...`, `cat file > file-khác`, `head -n 20`,
 `Get-Content -TotalCount 40`, ảnh, PDF, notebook.
 
-- Rule deny lấy từ `permissions.deny` trong `.claude/settings.json` và `settings.local.json` của project. Claude Code
-  tự chặn tool Read theo các rule này; guard chặn thêm đường vòng qua shell.
+- Rule deny `Read(...)` và `Edit(...)` lấy từ `permissions.deny` trong `.claude/settings.json` và `settings.local.json` của project. Claude Code
+  tự chặn tool Read/Edit theo các rule này; `wj guard` chặn thêm đường vòng qua shell cho Claude Code và chặn toàn bộ (kể cả `read_file`/`edit_file`/`run_command` và mẫu `~/...`) cho Antigravity.
 - Đổi ngưỡng: thêm `"WJ_GUARD_MAX_LINES": "800"` vào khối `env` của settings. `0` là bỏ kiểm tra số dòng (rule deny
   vẫn giữ).
-- Tắt hẳn cho một project: thêm `"WJ_GUARD": "off"` vào khối `env` đó. Hook cho qua mọi thứ, và bạn xoá được khối
-  `hooks` mà `wj init` hay `wj doctor` không thêm lại. Các phần khác của kit (file cấm đọc, giới hạn output) vẫn giữ.
+- Tắt hẳn cho một project: thêm `"WJ_GUARD": "off"` vào khối `env` đó. Hook cho qua mọi thứ (ở Antigravity vẫn trả `{"decision":"allow"}`), và bạn xoá được khối
+  `hooks` trong `.claude/settings.json` cũng như `wj-guard` trong `.agents/hooks.json` mà `wj init` hay `wj doctor` không thêm lại. Các phần khác của kit (file cấm đọc, giới hạn output) vẫn giữ.
 - Guard không bao giờ làm hỏng phiên: JSON lạ, file không đọc được, lệnh shell phức tạp (here-document, `cd` rồi mới
   đọc) đều được cho qua. Nó chặn trường hợp rõ ràng, không cố đoán.
-- Lệnh của hook là `command -v wj >/dev/null 2>&1 && wj guard || true`: máy chưa có `wj`, hoặc `wj` bản cũ chưa
-  có lệnh `guard`, thì hook im lặng cho qua. Muốn có guard thì `wj update`.
+- Lệnh của hook ở Claude Code là `command -v wj >/dev/null 2>&1 && wj guard || true`; ở Antigravity là `wj guard || eval "printf '%s\n' '{\"decision\":\"allow\"}'" || echo {"decision":"allow"}`: máy chưa có `wj`, hoặc `wj` bản cũ chưa
+  có lệnh `guard`, thì hook im lặng cho qua (và luôn trả `{"decision":"allow"}` cho Antigravity trên cả Unix lẫn Windows). Muốn có guard thì `wj update`.
 - Đã thử thật (Claude Code 2.1.322 trên Windows, 2026-11-12): Read cả file 900 dòng, `cat` file đó và `cat .env`
   đều bị chặn, model nhận đúng lý do; khi lệnh trong hook không tồn tại thì Read chạy bình thường, không có lỗi hook.
 
@@ -176,7 +175,7 @@ Mỗi worker nhận đúng một dòng của `PLAN.md`, làm theo `.claude/agent
 - `merge` xoá worktree bằng `orca worktree rm --delete-branch`.
 - Đã thử (Orca trên Windows, 2026-11-15): một worker `claude` với `--model haiku` trong worktree con, đọc được
   `.claude/agents/orca-worker.md` và báo `worker_done` về orchestrator. Chưa thử: một task thật có sửa file và
-  commit, worker `codex` / `agy`, và project Unity (`--worktree current`).
+  commit, worker `codex`, và project Unity (`--worktree current`).
 
 ### Model nào làm việc nào
 
@@ -220,11 +219,13 @@ Model hãng khác qua Claude Code không được hãng hỗ trợ chính thức
 qua. Giao task nhỏ trước. Đã thử (Claude Code 2.1.322, 2026-11-12): subagent có `model: cx/gpt-6.1-sol` gửi đúng id
 đó lên API; chưa thử chạy một task thật bằng model hãng khác.
 
-**Agent khác (Codex, Antigravity).** Cột Agent cũng nhận `codex`, `agy`, hoặc kèm model: `codex:<model>`,
-`agy:<model>`, và dùng được trong `.claude/models.md` như mọi giá trị khác. Ở kiểu Orca orchestrator chạy chúng
-bằng `--agent codex` / `--agent antigravity`; ở kiểu subagent nó chạy dòng `codex` bằng
-`codex exec` và dòng `agy` bằng `agy -p`, mỗi task trong worktree riêng (nhánh `orca/<id>`), coi như một worker. Dòng task, Scope và Verify
-giống nhau cho mọi agent.
+**Agent khác (Codex, Antigravity) và dùng `/orca-orchestrator` ở bất kỳ đâu.** Cột Agent cũng nhận `codex`, `agy`, hoặc kèm model (`codex:<model>`, `agy:<model>`), và dùng được trong `.claude/models.md` như mọi giá trị khác:
+
+- **Chạy `/orca-orchestrator` ở đâu thì agent đó làm orchestrator:**
+  - Nếu đang dùng Orca: orchestrator gọi `claude`, `codex` và `agy` qua `orca` CLI (`--agent claude`, `--agent codex`, `--agent antigravity`).
+  - Nếu không có Orca: các agent gọi thẳng lẫn nhau trong worktree riêng (`Agent` / `invoke_subagent` cho agent chủ, và `claude -p`, `codex exec`, `agy -p` cho agent còn lại).
+- Lưu ý điều khoản Google Antigravity: điều khoản của Google cấm phần mềm ngoài lấy OAuth/proxy dịch vụ (như OpenClaw); Orca và `agy -p` chỉ gọi thẳng binary `agy` chính thức cài trên máy (nếu muốn thận trọng tuyệt đối với tài khoản cá nhân, bạn vẫn có thể chỉ dùng `agy` trực tiếp).
+- Trước khi merge, có thể dùng `/review-branch` trong Antigravity hoặc Codex để duyệt chéo diff. Dòng task, Scope và Verify giống nhau cho mọi agent.
 
 ### Unity: chung checkout
 
@@ -320,10 +321,8 @@ wj digest -session 1acf               mọi lỗi của một phiên
 Không có digest thì `/orca-dream` trả một dòng nhắc bạn chạy `wj digest` rồi dừng. Khi nhiều phiên cứ làm tay
 cùng một việc nhiều bước, nó đề xuất viết script kèm skill (xem "Rule chung" bên dưới).
 
-**Lỗi lặp lại.** `wj digest` đọc transcript thay cho model (mỗi file nặng nhiều MB) và tính cả subagent lẫn mọi
-worktree của repo. Lệnh chỉ thấy lệnh thoát với mã lỗi: lỗi bị che sau `| tail` hay `|| true` không được đếm.
-`/orca-dream` ưu tiên cách sửa mà harness cưỡng chế được (quyền trong `settings.json`, lệnh Verify, bước trong
-`orca-worker.md`) rồi mới tới một dòng bài học.
+**Lỗi lặp lại.** `wj digest` đọc transcript của Claude Code, Codex và Antigravity thay cho model (mỗi file nặng nhiều MB) và tính cả subagent lẫn mọi worktree của repo. Lệnh chỉ thấy lỗi được ghi rõ hoặc lệnh thoát với mã khác 0: lỗi bị che sau `| tail` hay `|| true` không được đếm.
+`/orca-dream` ưu tiên cách sửa mà harness cưỡng chế được (quyền trong `.claude/settings.json` áp cho cả Claude Code và Antigravity qua `wj guard`, lệnh Verify, bước trong `orca-worker.md`) rồi mới tới một dòng bài học. (Thư mục memory hộp thư đến ở mục `MEMORY` hiện vẫn đọc phần memory của Claude Code.)
 
 **Lãng phí context.** Mục WASTE của digest có hai phần. BIG RESULTS: mỗi kết quả tool từ 8.000 token trở lên,
 gộp theo lệnh gây ra nó (số lần, tổng token, phiên nào). READ AGAIN: cùng một file bị Read cả file từ 3 lần trong
@@ -390,7 +389,7 @@ ghi chú, không danh sách). Nhờ vậy `wj` lấy một task chỉ cần đ�
 | Pri | `P0` gấp, `P1` cao, `P2` thường, `P3` để sau (thay cho Backlog) |
 | SP | Story point kiểu agile: `1` `2` `3` `5` `8` `13`, hoặc `?` chưa ước lượng. Từ 8 nên tách nhỏ |
 | Status | `TODO` `DOING` `DONE` (chưa merge) `BLOCKED` `PARTIAL` |
-| Agent | `claude` (model của phiên đang chạy), hoặc `claude:<model>` để worker chạy bằng model đó. `codex` `agy`: orchestrator chạy chúng như worker (qua Orca, hoặc `codex exec` / `agy -p`), kit không cài gì riêng cho chúng |
+| Agent | `claude`, `codex`, `agy` (hoặc kèm `:<model>`). Chạy `/orca-orchestrator` ở đâu thì agent đó làm orchestrator: có Orca thì qua Orca, không có Orca thì tự gọi nhau trực tiếp (`Agent`/`invoke_subagent`, `claude -p`, `codex exec`, `agy -p`) |
 | Depends | ID cách nhau dấu phẩy, hoặc `-` |
 | Scope | Đường dẫn trong backtick, hoặc `-` |
 | Verify | Một lệnh trong backtick, hoặc `-` để tự đoán |
@@ -444,12 +443,12 @@ Lệnh tìm:
 - Project đã cài kit mà thiếu `autoMemoryDirectory` (memory không nằm trong project). Sửa: ghi lại
   vào `.claude/settings.local.json`.
 - Kit của project đang đứng thiếu hoặc cũ hơn `wj` này. Lệnh chạy thử `wj init` (không ghi gì) và liệt kê thứ
-  init sẽ thêm: hook `wj guard`, file cấm đọc, giới hạn output Bash, khối rule. Sửa: `wj init`. Project cài bản
-  lite thì chỉ so với bản lite. Project có `CLAUDE.md` hay `AGENTS.md` mà chưa cài kit thì chỉ được nhắc.
+  init sẽ thêm: hook `wj guard` (`.claude/settings.json` và `.agents/hooks.json`), file cấm đọc, giới hạn output Bash, khối rule. Sửa: `wj init`. Project cài bản
+  lite thì chỉ so với bản lite. Project có `CLAUDE.md`, `GEMINI.md`, `.agents/` hay `AGENTS.md` mà chưa cài kit thì chỉ được nhắc.
 - Context cố định quá lớn. Đây là phần nạp ở **mọi lượt của mọi phiên và mọi worker**:
   - rule và memory: `CLAUDE.md` và các file nó import bằng `@` (như `AGENTS.md`), `CLAUDE.local.md`,
-    `~/.claude/CLAUDE.md`, chỉ mục `MEMORY.md`. Ngưỡng báo: 3.000 token.
-  - danh sách skill và agent: tên + mô tả của từng cái, ở project và ở `~/.claude`. Skill có
+    `~/.claude/CLAUDE.md`, `GEMINI.md`, `~/.gemini/GEMINI.md`, `~/.gemini/AGENTS.md`, chỉ mục `MEMORY.md`. Ngưỡng báo: 3.000 token.
+  - danh sách skill và agent: tên + mô tả của từng cái, ở project (`.claude/`, `.agents/`) và ở `~/.claude`, `~/.gemini/config`. Skill có
     `disable-model-invocation: true` không tính vì model không thấy nó. Ngưỡng báo: 2.000 token.
 
   Mục này không tự sửa: chạy `/orca-dream` để xoá rule và bài học cũ, hoặc rút ngắn mô tả skill.

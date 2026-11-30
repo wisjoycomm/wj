@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Rules for every coding agent in this repo. Claude Code has extra notes in CLAUDE.md.
+Rules for every coding agent in this repo. Claude Code has extra notes in CLAUDE.md; Antigravity in GEMINI.md.
 
 ## Read less
 - Find before you read: locate files and symbols first. A file you only look something up in: read the lines you need.

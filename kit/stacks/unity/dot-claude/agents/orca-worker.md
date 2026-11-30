@@ -22,7 +22,7 @@ Note its **ID**, **Task**, **Scope** and **Verify**. If the prompt has no row or
 
 ## 3. Change only what is in Scope
 - Touch only files in Scope and the `.meta` files next to them. Other changed files are other workers': never edit, revert or format them.
-- AGENTS.md, CLAUDE.md, PLAN.md, PLAN-ARCHIVE.md and `.claude/` are shared: change them only when Scope names them. Never edit PLAN.md.
+- AGENTS.md, CLAUDE.md, GEMINI.md, PLAN.md, PLAN-ARCHIVE.md, `.claude/` and `.agents/` are shared: change them only when Scope names them. Never edit PLAN.md.
 - Scratch files go in `.tmp/`.
 - Never stash, reset, checkout, rebase or switch branches: that would destroy other workers' changes.
 

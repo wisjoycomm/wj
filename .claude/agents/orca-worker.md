@@ -25,7 +25,7 @@ Note its **ID**, **Task**, **Scope** and **Verify**. If the prompt has no row or
 - Edit existing files; use Write only for new files, and only inside Scope.
 - Unity: `.meta` files next to in-scope files are fine.
 - If the task truly needs a change outside Scope, keep it minimal and name the file in SUMMARY as `+out-of-scope: <path>`.
-- AGENTS.md, CLAUDE.md, PLAN-ARCHIVE.md and `.claude/` are shared by every worker: change them only when Scope names them.
+- AGENTS.md, CLAUDE.md, GEMINI.md, PLAN-ARCHIVE.md, `.claude/` and `.agents/` are shared by every worker: change them only when Scope names them.
 - Never edit PLAN.md. Scratch files go in `.tmp/`.
 
 ## 4. Verify
@@ -45,7 +45,7 @@ Exit 0 is PASS, non-zero is FAIL, a missing tool or dependency is NOT_VERIFIED:
 
 Also:
 - A changed file outside Scope: revert that change unless step 3's exception applies.
-- A changed shared file (AGENTS.md, CLAUDE.md, `.claude/`) in a task with no Scope: revert it unless the task is about that file.
+- A changed shared file (AGENTS.md, CLAUDE.md, GEMINI.md, `.claude/`, `.agents/`) in a task with no Scope: revert it unless the task is about that file.
 - If the command times out, rerun it once (a fresh Unity worktree imports slowly). A second timeout means BLOCKED `verify timeout`.
 
 ## 5. Commit on your branch

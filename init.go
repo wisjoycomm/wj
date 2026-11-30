@@ -50,12 +50,16 @@ func kitSource(rel string) string {
 	return kitOrca + "/" + rel
 }
 
-// workerRel is the project path of the worker subagent.
-const workerRel = ".claude/agents/orca-worker.md"
+const (
+	// workerRel is the project path of the Claude Code worker subagent.
+	workerRel            = ".claude/agents/orca-worker.md"
+	antigravitySkillsRel = ".agents/skills.json"
+	antigravityHooksRel  = ".agents/hooks.json"
 
-// unityWorkerSource is the worker for a project with a unity job: it works in
-// the shared checkout, with no worktree.
-const unityWorkerSource = kitStacks + "/unity/dot-claude/agents/orca-worker.md"
+	// unityWorkerSource is the worker for a project with a unity job: it works in
+	// the shared checkout, with no worktree.
+	unityWorkerSource = kitStacks + "/unity/dot-claude/agents/orca-worker.md"
+)
 
 // kitOverrides maps project paths to the kit file that replaces the Orca
 // layer's copy for these jobs.
@@ -249,7 +253,16 @@ func planInit(root string, stacks []string, update, lite bool) ([]initChange, er
 	if err != nil {
 		return nil, err
 	}
-	changes = append(changes, agents, settings)
+	agySkills, err := planAntigravitySkills(root)
+	if err != nil {
+		return nil, err
+	}
+	changes = append(changes, agents, settings, agySkills)
+	if agyHooks, ok, err := planAntigravityHooks(root, lite); err != nil {
+		return nil, err
+	} else if ok {
+		changes = append(changes, agyHooks)
+	}
 	for _, plan := range []func(string, []string) (initChange, error){planLocalMemory, planGitignore} {
 		change, err := plan(root, stacks)
 		if err != nil {
@@ -337,7 +350,9 @@ func planLayer(root, layer string, update bool, overrides map[string]string) ([]
 		}
 		rel := kitTarget(strings.TrimPrefix(path, layer+"/"))
 		// settings.local.json is read by planLocalMemory into .claude/, never copied.
-		if rel == "AGENTS.md" || rel == "rules.md" || rel == ".claude/settings.json" || rel == strayLocalSettings {
+		// .agents/skills.json and .agents/hooks.json are merged by dedicated planners.
+		if rel == "AGENTS.md" || rel == "rules.md" || rel == ".claude/settings.json" ||
+			rel == antigravitySkillsRel || rel == antigravityHooksRel || rel == strayLocalSettings {
 			return nil
 		}
 		if source, ok := overrides[rel]; ok {
@@ -501,6 +516,158 @@ func planSettings(root string, stacks []string, lite bool) (initChange, error) {
 		status = "thêm quyền"
 	}
 	return initChange{path: path, text: buf.String(), write: true, status: status}, nil
+}
+
+func encodeConfigJSON(doc map[string]any) (string, error) {
+	var buf bytes.Buffer
+	encoder := json.NewEncoder(&buf)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(doc); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
+}
+
+// planAntigravitySkills ensures .agents/skills.json points Antigravity at
+// .claude/skills while excluding shared skills whose wrappers live in .agents/skills/.
+func planAntigravitySkills(root string) (initChange, error) {
+	path := filepath.Join(root, filepath.FromSlash(antigravitySkillsRel))
+	doc, err := readConfig(path)
+	if err != nil {
+		return initChange{}, fmt.Errorf("file %s bị lỗi cú pháp; tool không sửa nó", path)
+	}
+	_, statErr := os.Stat(path)
+	hasFile := statErr == nil
+	raw, hasEntries := doc["entries"]
+	entries, isList := raw.([]any)
+	if hasEntries && !isList && raw != nil {
+		return initChange{path: path, status: "đã đúng"}, nil
+	}
+	excludeSkills := []string{"orca-orchestrator", "orca-dream"}
+	found := false
+	changed := false
+	for _, item := range entries {
+		entry, _ := item.(map[string]any)
+		if entry == nil || entry["path"] != ".claude/skills" {
+			continue
+		}
+		found = true
+		rawExclude, hasExclude := entry["exclude"]
+		excludes, isExcludeList := rawExclude.([]any)
+		if hasExclude && !isExcludeList && rawExclude != nil {
+			break
+		}
+		var updated []any
+		seen := map[string]bool{}
+		for _, v := range excludes {
+			s, ok := v.(string)
+			if ok && s == "orca-.*" {
+				changed = true
+				continue
+			}
+			if ok {
+				seen[s] = true
+			}
+			updated = append(updated, v)
+		}
+		for _, name := range excludeSkills {
+			if !seen[name] {
+				updated = append(updated, name)
+				changed = true
+			}
+		}
+		if changed {
+			entry["exclude"] = updated
+		}
+		break
+	}
+	if found && !changed {
+		return initChange{path: path, status: "đã đúng"}, nil
+	}
+	status := "tạo"
+	if !found {
+		excluded := make([]any, 0, len(excludeSkills))
+		for _, name := range excludeSkills {
+			excluded = append(excluded, name)
+		}
+		entries = append(entries, map[string]any{
+			"path":    ".claude/skills",
+			"exclude": excluded,
+		})
+		doc["entries"] = entries
+		if hasFile {
+			status = "thêm .claude/skills"
+		}
+	} else if hasFile {
+		status = "cập nhật .claude/skills"
+	}
+	text, err := encodeConfigJSON(doc)
+	if err != nil {
+		return initChange{}, err
+	}
+	return initChange{path: path, text: text, write: true, status: status}, nil
+}
+
+func projectGuardOff(root string) bool {
+	off := false
+	for _, path := range []string{
+		filepath.Join(root, ".claude", "settings.json"),
+		projectSettingsPath(root),
+	} {
+		doc, err := readConfig(path)
+		if err != nil {
+			continue
+		}
+		if env, _ := doc["env"].(map[string]any); env != nil {
+			if value, ok := env[guardOffKey].(string); ok {
+				off = guardIsOff(value)
+			}
+		}
+	}
+	return off
+}
+
+// planAntigravityHooks adds the wj-guard PreToolUse hook to .agents/hooks.json
+// when not in lite mode and WJ_GUARD is not turned off.
+func planAntigravityHooks(root string, lite bool) (initChange, bool, error) {
+	if lite {
+		return initChange{}, false, nil
+	}
+	data, err := kitFS.ReadFile(kitOrca + "/dot-agents/hooks.json")
+	if err != nil {
+		return initChange{}, false, err
+	}
+	var kit map[string]any
+	if err := json.Unmarshal(data, &kit); err != nil {
+		return initChange{}, false, fmt.Errorf("%s/dot-agents/hooks.json: %w", kitOrca, err)
+	}
+	path := filepath.Join(root, filepath.FromSlash(antigravityHooksRel))
+	doc, err := readConfig(path)
+	if err != nil {
+		return initChange{}, false, fmt.Errorf("file %s bị lỗi cú pháp; tool không sửa nó", path)
+	}
+	_, statErr := os.Stat(path)
+	hasFile := statErr == nil
+	if projectGuardOff(root) {
+		if !hasFile {
+			return initChange{}, false, nil
+		}
+		return initChange{path: path, status: "đã đúng"}, true, nil
+	}
+	if _, exists := doc["wj-guard"]; exists {
+		return initChange{path: path, status: "đã đúng"}, true, nil
+	}
+	doc["wj-guard"] = kit["wj-guard"]
+	text, err := encodeConfigJSON(doc)
+	if err != nil {
+		return initChange{}, false, err
+	}
+	status := "tạo"
+	if hasFile {
+		status = "thêm hook wj guard"
+	}
+	return initChange{path: path, text: text, write: true, status: status}, true, nil
 }
 
 // planLocalMemory keeps Claude Code's auto memory inside the project instead of
@@ -753,7 +920,7 @@ func applyInit(root string, stacks []string, changes []initChange, dry, lite boo
 	}
 	if lite {
 		fmt.Fprintln(out, "\nBản lite: chạy được trên máy không có wj. Không có skill Orca, worker và hook wj guard;")
-		fmt.Fprintln(out, "muốn thêm thì chạy lại wj init (không -lite). Mở lại Claude Code để nó nhận settings mới.")
+		fmt.Fprintln(out, "muốn thêm thì chạy lại wj init (không -lite). Mở lại Claude Code / Antigravity để nhận settings và skills mới.")
 		return nil
 	}
 	if !isGitRepo(root) {
@@ -762,7 +929,7 @@ func applyInit(root string, stacks []string, changes []initChange, dry, lite boo
 	}
 	if !dry {
 		fmt.Fprintln(out, "\nCommit các file này trước khi chạy worker: worktree của worker chỉ thấy file đã commit.")
-		fmt.Fprintln(out, "Mở lại Claude Code để nó nhận subagent orca-worker và settings mới.")
+		fmt.Fprintln(out, "Mở lại Claude Code để nhận subagent orca-worker và settings mới; mở lại Antigravity để nhận hooks và skills mới.")
 	}
 	return nil
 }

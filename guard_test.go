@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -174,6 +175,104 @@ func TestShellPipelines(t *testing.T) {
 	}
 }
 
+// antigravityGuardReply runs the hook with an Antigravity PreToolUse payload and
+// verifies it always prints a valid JSON decision.
+func antigravityGuardReply(t *testing.T, root, cwd, tool string, args map[string]any) (decision, reason string) {
+	t.Helper()
+	payload := map[string]any{
+		"toolCall": map[string]any{"name": tool, "args": args},
+	}
+	if cwd != "" {
+		payload["cwd"] = cwd
+	}
+	if root != "" {
+		payload["workspacePaths"] = []string{root}
+	}
+	call, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := runGuard(nil, bytes.NewReader(call), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Len() == 0 {
+		t.Fatalf("Antigravity hook must never return empty stdout for %s", tool)
+	}
+	var reply struct {
+		Decision string `json:"decision"`
+		Reason   string `json:"reason"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &reply); err != nil {
+		t.Fatalf("reply is not JSON: %s", out.String())
+	}
+	if reply.Decision != "allow" && reply.Decision != "deny" {
+		t.Fatalf("unexpected decision %q in %s", reply.Decision, out.String())
+	}
+	return reply.Decision, reply.Reason
+}
+
+func TestGuardAntigravityPreToolUse(t *testing.T) {
+	root := guardProject(t)
+	// Add Edit deny rule and home Read deny rule.
+	writeTestFile(t, filepath.Join(root, ".claude", "settings.json"), `{"permissions":{"deny":[
+		"Read(**/node_modules/**)", "Read(/Library/**)", "Read(**/.env)", "Read(~/.ssh/**)", "Edit(**/*.unity)"]}}`)
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	sshKey := filepath.Join(home, ".ssh", "id_rsa")
+	writeTestFile(t, sshKey, "secret\n")
+
+	for _, tool := range []string{"read_file", "view_file"} {
+		if d, r := antigravityGuardReply(t, root, root, tool, map[string]any{"Path": filepath.Join(root, "small.go")}); d != "allow" || r != "" {
+			t.Errorf("%s small.go: got %q %q", tool, d, r)
+		}
+		if d, r := antigravityGuardReply(t, root, root, tool, map[string]any{"AbsolutePath": filepath.Join(root, "big.go")}); d != "deny" || !strings.Contains(r, "900 lines") || !strings.Contains(r, "StartLine") {
+			t.Errorf("%s big.go whole: got %q %q", tool, d, r)
+		}
+		if d, r := antigravityGuardReply(t, root, root, tool, map[string]any{"Path": filepath.Join(root, "big.go"), "StartLine": 100, "EndLine": 250}); d != "allow" {
+			t.Errorf("%s big.go range: got %q %q", tool, d, r)
+		}
+		if d, r := antigravityGuardReply(t, root, root, tool, map[string]any{"Path": filepath.Join(root, "big.go"), "StartLine": 1, "EndLine": 700}); d != "deny" || !strings.Contains(r, "would load 700") {
+			t.Errorf("%s big.go huge range: got %q %q", tool, d, r)
+		}
+		if d, r := antigravityGuardReply(t, root, root, tool, map[string]any{"Path": filepath.Join(root, "apps", "web", ".env")}); d != "deny" || !strings.Contains(r, "Read(**/.env)") {
+			t.Errorf("%s .env: got %q %q", tool, d, r)
+		}
+		if d, r := antigravityGuardReply(t, root, root, tool, map[string]any{"Path": sshKey}); d != "deny" || !strings.Contains(r, "Read(~/.ssh/**)") {
+			t.Errorf("%s ssh key: got %q %q", tool, d, r)
+		}
+	}
+
+	for _, tool := range []string{"edit_file", "write_file", "write_to_file", "replace_file_content", "multi_replace_file_content"} {
+		if d, r := antigravityGuardReply(t, root, root, tool, map[string]any{"Path": filepath.Join(root, "Assets", "Main.unity")}); d != "deny" || !strings.Contains(r, "Edit(**/*.unity)") {
+			t.Errorf("%s Main.unity: got %q %q", tool, d, r)
+		}
+		if d, _ := antigravityGuardReply(t, root, root, tool, map[string]any{"TargetFile": filepath.Join(root, "Assets", "Scripts", "Player.cs")}); d != "allow" {
+			t.Errorf("%s Player.cs: got %q", tool, d)
+		}
+	}
+
+	if d, r := antigravityGuardReply(t, root, "", "run_command", map[string]any{"CommandLine": "cat big.go", "Cwd": root}); d != "deny" || !strings.Contains(r, "all 900 lines") {
+		t.Errorf("run_command cat big.go: got %q %q", d, r)
+	}
+	if d, r := antigravityGuardReply(t, root, root, "run_command", map[string]any{"CommandLine": "cat ~/.ssh/id_rsa"}); d != "deny" || !strings.Contains(r, "Read(~/.ssh/**)") {
+		t.Errorf("run_command cat ~/.ssh/id_rsa: got %q %q", d, r)
+	}
+	if d, _ := antigravityGuardReply(t, root, root, "run_command", map[string]any{"CommandLine": "go test ./..."}); d != "allow" {
+		t.Errorf("run_command go test: got %q", d)
+	}
+	if d, _ := antigravityGuardReply(t, root, root, "list_dir", map[string]any{"DirectoryPath": root}); d != "allow" {
+		t.Errorf("uninspected tool list_dir must still emit allow: got %q", d)
+	}
+
+	t.Setenv("WJ_GUARD", "off")
+	if d, _ := antigravityGuardReply(t, root, root, "read_file", map[string]any{"Path": filepath.Join(root, "big.go")}); d != "allow" {
+		t.Errorf("WJ_GUARD=off in Antigravity must emit allow, got %q", d)
+	}
+}
+
 // WJ_GUARD=off: the hook allows everything, and init does not add the hook back.
 func TestGuardCanBeTurnedOffForAProject(t *testing.T) {
 	root := guardProject(t)
@@ -194,6 +293,9 @@ func TestGuardCanBeTurnedOffForAProject(t *testing.T) {
 	settings := readText(t, path)
 	if strings.Contains(settings, "wj guard") || !strings.Contains(settings, "Read(**/go.sum)") {
 		t.Errorf("init must leave the hook out and still add the rest:\n%s", settings)
+	}
+	if _, err := os.Stat(filepath.Join(project, ".agents", "hooks.json")); !os.IsNotExist(err) {
+		t.Errorf("init must not create .agents/hooks.json when WJ_GUARD=off")
 	}
 	if f := checkKit(doctorEnv{home: t.TempDir(), cwd: project}); len(f) != 0 {
 		t.Errorf("doctor must not ask for the hook back: %s", f[0].Detail)

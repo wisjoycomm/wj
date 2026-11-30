@@ -85,6 +85,7 @@ func checkAgents(home string) []agentConfig {
 			apps:         []string{"antigravity", "antigravity-ide"},
 			instructions: filepath.Join(gemini, "GEMINI.md"),
 			skillDirs: []string{
+				filepath.Join(gemini, "config", "skills"),
 				filepath.Join(gemini, "antigravity", "skills"),
 				filepath.Join(gemini, "antigravity-cli", "skills"),
 			},

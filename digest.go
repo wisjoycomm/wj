@@ -17,14 +17,14 @@ import (
 	"time"
 )
 
-const digestHelp = `TÓM TẮT LỖI TRONG CÁC PHIÊN CLAUDE CODE CỦA PROJECT (cho /orca-dream)
+const digestHelp = `TÓM TẮT LỖI TRONG CÁC PHIÊN LÀM VIỆC CỦA PROJECT (cho /orca-dream)
 
   wj digest                  7 ngày gần nhất của project đang đứng
   wj digest -days 14         khoảng thời gian khác
   wj digest -session 1acf    mọi lỗi của một phiên (vài ký tự đầu của id là đủ)
 
-Transcript của Claude Code nặng nhiều MB, không nên đưa cho model đọc. Lệnh này đọc
-thay, rồi in bản rút gọn:
+Transcript của Claude Code, Codex và Antigravity nặng nhiều MB, không nên đưa cho model
+đọc. Lệnh này đọc thay, rồi in bản rút gọn:
 
   REPEATED   cùng một lỗi tool ở 2 phiên trở lên, hoặc 3 lần trở lên
   DENIED     lệnh bị hỏi quyền hoặc bị chặn
@@ -38,8 +38,8 @@ thay, rồi in bản rút gọn:
   LESSONS    số dòng mục "## Lessons" trong AGENTS.md và CLAUDE.local.md, dòng nào MISSING
   MAP        ghi lại .claude/map.md (bản đồ file), số thư mục mới và chưa có Note
 
-Tính cả phiên chính, subagent, và mọi worktree của cùng repo. Lệnh chỉ đọc, không
-gửi gì đi đâu. Mỗi dòng có id phiên để trích dẫn.`
+Tính cả phiên chính, subagent, và mọi worktree của cùng repo (Claude Code, Codex,
+Antigravity). Lệnh chỉ đọc, không gửi gì đi đâu. Mỗi dòng có id phiên để trích dẫn.`
 
 // digestError is one failed tool call.
 type digestError struct {
@@ -111,7 +111,7 @@ func runDigest(args []string, out io.Writer) error {
 		return err
 	}
 	since := time.Now().AddDate(0, 0, -*days)
-	report := readDigest(claudeDataDirs(home), root, since)
+	report := readDigestAll(home, root, since)
 	if *session != "" {
 		return report.printSession(out, *session)
 	}
@@ -145,9 +145,19 @@ func inProject(cwd, root string) bool {
 	return filepath.IsAbs(cwd) && strings.EqualFold(filepath.Clean(mainRepoRoot(cwd)), root)
 }
 
+func newDigestReport() *digestReport {
+	return &digestReport{sessions: map[string]*digestSession{}, calls: map[string]string{}, seen: map[string]bool{}, reads: map[string]int{}}
+}
+
 func readDigest(claudeDirs []string, root string, since time.Time) *digestReport {
-	report := &digestReport{sessions: map[string]*digestSession{}, calls: map[string]string{}, seen: map[string]bool{}, reads: map[string]int{}}
-	member := map[string]bool{} // cwd -> in this project
+	report := newDigestReport()
+	report.readClaudeDirs(claudeDirs, root, since, map[string]bool{})
+	// Oldest first, whatever order the files were read in.
+	sort.SliceStable(report.errors, func(a, b int) bool { return report.errors[a].when.Before(report.errors[b].when) })
+	return report
+}
+
+func (r *digestReport) readClaudeDirs(claudeDirs []string, root string, since time.Time, member map[string]bool) {
 	for _, dir := range claudeDirs {
 		_ = filepath.WalkDir(filepath.Join(dir, "projects"), func(path string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() || !strings.EqualFold(filepath.Ext(path), ".jsonl") {
@@ -156,13 +166,10 @@ func readDigest(claudeDirs []string, root string, since time.Time) *digestReport
 			if info, err := entry.Info(); err != nil || info.ModTime().Before(since) {
 				return nil
 			}
-			report.readFile(path, root, since, member)
+			r.readFile(path, root, since, member)
 			return nil
 		})
 	}
-	// Oldest first, whatever order the files were read in.
-	sort.SliceStable(report.errors, func(a, b int) bool { return report.errors[a].when.Before(report.errors[b].when) })
-	return report
 }
 
 type digestBlock struct {
@@ -308,13 +315,7 @@ func (r *digestReport) readFile(path, root string, since time.Time, member map[s
 				if line.Type != "assistant" {
 					continue
 				}
-				for _, m := range handoverPattern.FindAllStringSubmatch(block.Text, -1) {
-					if m[1] == "PASS" {
-						r.passed++
-					} else {
-						r.handovers = append(r.handovers, key+"  "+cutRunes(m[0], 200))
-					}
-				}
+				r.recordHandovers(block.Text, key)
 			}
 		}
 	}
@@ -334,10 +335,17 @@ func toolInput(tool string, raw json.RawMessage, root string) string {
 			break
 		}
 	}
-	for _, prefix := range []string{root, filepath.ToSlash(root), strings.ReplaceAll(root, `\`, `\\`)} {
-		text = strings.ReplaceAll(text, prefix, ".")
+	return shortenInput(text, root)
+}
+
+func (r *digestReport) recordHandovers(text, session string) {
+	for _, m := range handoverPattern.FindAllStringSubmatch(text, -1) {
+		if m[1] == "PASS" {
+			r.passed++
+		} else {
+			r.handovers = append(r.handovers, session+"  "+cutRunes(m[0], 200))
+		}
 	}
-	return cutRunes(strings.Join(strings.Fields(text), " "), 120)
 }
 
 // resultText is a tool result as text: Claude Code writes either a string or a
@@ -369,7 +377,9 @@ func problemLine(text string) string {
 	}
 	pick := lines[len(lines)-1]
 	for _, line := range lines {
-		if strings.HasPrefix(line, "Exit code ") || strings.HasPrefix(line, "<") {
+		if strings.HasPrefix(line, "Exit code ") || strings.HasPrefix(line, "Command exited with code ") ||
+			line == "Command output:" || strings.HasPrefix(line, "Created At:") ||
+			strings.HasPrefix(line, "Completed At:") || strings.HasPrefix(line, "<") {
 			continue
 		}
 		if problemPattern.MatchString(line) {
@@ -380,6 +390,14 @@ func problemLine(text string) string {
 	return cutRunes(strings.TrimSpace(pick), 160)
 }
 
+func isShellTool(name string) bool {
+	switch name {
+	case "Bash", "PowerShell", "run_command", "exec_command", "shell", "shell_command", "local_shell":
+		return true
+	}
+	return false
+}
+
 // signature groups failures that are the same problem: the tool, the start of
 // what was asked, and the error with its numbers taken out.
 func (e digestError) signature() string {
@@ -388,7 +406,7 @@ func (e digestError) signature() string {
 		words = words[:3]
 	}
 	head := strings.Join(words, " ")
-	if e.tool != "Bash" && e.tool != "PowerShell" {
+	if !isShellTool(e.tool) {
 		head = "" // the same mistake on different files is one pattern
 	}
 	return e.tool + "\x00" + head + "\x00" + numberPattern.ReplaceAllString(e.text, "N")
@@ -473,7 +491,7 @@ func (r *digestReport) print(out io.Writer, project string, days int) {
 	fmt.Fprintf(out, "DIGEST: %s, last %d days: %d sessions + %d subagents, %d tool errors (%d denied), handovers: %d pass, %d not\n",
 		project, days, mains, subs, len(r.errors), denied, r.passed, len(r.handovers))
 	if len(r.sessions) == 0 {
-		fmt.Fprintln(out, "  (no Claude Code sessions for this project in that time)")
+		fmt.Fprintln(out, "  (no Claude Code, Codex or Antigravity sessions for this project in that time)")
 		return
 	}
 
