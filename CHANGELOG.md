@@ -3,6 +3,14 @@
 What changed for your projects and for you, newest first, a few lines per version. `wj init` shows the entries
 newer than the kit a project was set up with.
 
+## 0.2.20
+- The Antigravity `wj guard` hook in `.agents/hooks.json` is now the short `wj guard || exit 0`; a machine
+  without `wj` still lets every call through (tested with `agy` on Windows). A project set up with 0.2.19 keeps its old command; delete
+  the `wj-guard` key in `.agents/hooks.json` and run `wj init` to get the new one.
+- `/orca-orchestrator` without Orca is shorter to follow: a task for the agent you are in uses its own subagent
+  tool, every other task runs as a `claude -p`, `codex exec` or `agy -p` worker. `agy:<full model id>` tasks now
+  run on Antigravity too, as an `agy -p` worker.
+
 ## 0.2.19
 - Antigravity compatibility in `wj init` (and `-lite` / `-remove`), `wj doctor`, `wj verify`, `wj check` and `wj map`: installs `GEMINI.md`, `.agents/skills.json`, `.agents/hooks.json`, and updates `wj guard` to enforce `.claude/settings.json` `Read`/`Edit` deny rules (including `.env`, `~/.ssh`, `~/.aws`) for both Claude Code and Antigravity.
 - Symmetric `/orca-orchestrator` and `/orca-dream` across Claude Code, Antigravity (`agy`) and Codex: whichever agent runs `/orca-orchestrator` becomes the orchestrator (using Orca when running, or direct `Agent`/`invoke_subagent`/`claude -p`/`codex exec`/`agy -p` without Orca), with shared `.agents/skills/` wrappers (`orca-orchestrator`, `orca-dream`, `review-branch`) and `.agents/skills.json` excluding wrapped skills to prevent duplicates.
