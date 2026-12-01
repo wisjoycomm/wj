@@ -131,19 +131,23 @@ For finished tasks, Grep PLAN-ARCHIVE.md for the ID with `head_limit` 5 instead 
 
   - Each call prints a receipt with `dispatchId` and `workspace` (the worktree folder is the part after `::`).
     If a call fails, don't run it again: set the task back to `TODO` and show me the error.
-- **Direct mode** (no Orca): start all ready tasks in one message, using the runner for `(this host × task Agent)`:
-
-  | Task Agent | Host = Claude Code | Host = Antigravity | Host = Codex |
-  |---|---|---|---|
-  | `claude` | `Agent(orca-worker)` | `claude -p` worker, below | `claude -p` worker, below |
-  | `claude:<alias>` (`haiku`/`sonnet`/`opus`/`fable`) | `Agent(orca-worker)` with `model` | `claude -p --model <alias>` | `claude -p --model <alias>` |
-  | `claude:<other id>` | `Agent(orca-worker-<slug>)` (empty model) | `claude -p --model <id>` | `claude -p --model <id>` |
-  | `codex`, `codex:<model>` | `codex exec` worker, below | `codex exec` worker, below | `codex exec` worker, below |
-  | `agy`, `agy:<model>` | `agy -p` worker, below | `invoke_subagent`, below | `agy -p` worker, below |
-
-  - **Claude `Agent` subagent** (Claude Code host): `description`: `<ID> <short title>`; `prompt`: that task's PLAN.md row, the whole line, nothing else. For `<slug>`, lowercase the id and turn each non-`[a-z0-9]` run into `-`; if `.claude/agents/<that subagent name>.md` is missing, don't start that task and tell me to create it (`wj plan worker`).
-  - **Antigravity `invoke_subagent`** (Antigravity host): call `invoke_subagent` with `TypeName: "self"`, `Workspace: "share"` (or `"inherit"` in Unity mode), `Role`: `<ID> Worker`, `Model`: map `agy:pro` -> `pro`, `agy:flash` -> `flash`, `agy:flash_lite` -> `flash_lite`, plain `agy` -> `inherit`. Prompt: tell it to read `.claude/agents/orca-worker.md` and do every step for that PLAN.md row on branch `agy/<id>` (`<id>` lowercase; in Unity mode commit only Scope files), never edit `PLAN.md`, and end with the one-line handover naming its branch.
-  - **`claude -p` worker** (Antigravity or Codex host): one background shell call (`run_in_background: true` / `WaitMsBeforeAsync: 500`, `NotificationTimeoutSeconds: 1800`). Makes `.claude/worktrees/<id>` on branch `orca/<id>` and runs `claude -p` once (omit `--model <model>` for plain `claude`; on PowerShell pipe `@' ... '@ | claude -p ...`):
+- **Direct mode** (no Orca): start all of them in one message. A task whose agent is the one you are uses your
+  own subagent tool; every other task is one background shell call (a CLI worker, below). `<id>` is the ID in
+  lower case.
+  - **You are Claude Code, task `claude` or `claude:<model>`**: one Agent call. `description`: `<ID> <short title>`;
+    `prompt`: that task's PLAN.md row, the whole line, nothing else. `subagent_type` `orca-worker`, with `model` set
+    to `haiku`/`sonnet`/`opus`/`fable` when named. Any other model id: `subagent_type` `orca-worker-<slug>`
+    (lowercase id, each run of non-`[a-z0-9]` turned into `-`) and no `model`; if
+    `.claude/agents/<that name>.md` is missing, don't start the task and tell me to run `wj plan worker`.
+  - **You are Antigravity, task `agy` or `agy:<model>`**: one `invoke_subagent` call with `TypeName` `self`,
+    `Workspace` `share` (`inherit` in Unity mode), `Role` `<ID> Worker`, `Model` the name after the colon
+    (`pro`, `flash`, `flash_lite`) or `inherit`. Prompt: read `.claude/agents/orca-worker.md` and do it for this
+    row on branch `agy/<id>`, never edit PLAN.md, end with the handover line naming the branch; then the row.
+  - **Anything else**: the `claude -p`, `codex exec` or `agy -p` worker below, as a background shell call
+    (`run_in_background: true` in Claude Code, `WaitMsBeforeAsync: 500` in Antigravity). On PowerShell pipe the
+    prompt into `claude -p` or `codex exec` with `@' ... '@ | <command>` instead of the here-document.
+  - **`claude -p` worker**: makes `.claude/worktrees/<id>` on branch `orca/<id>` and runs `claude -p` once
+    (leave out `--model <model>` for plain `claude`):
 
     ```
     mkdir -p .tmp/orca && git worktree add -b orca/<id> .claude/worktrees/<id> <current branch> && (cd .claude/worktrees/<id> && claude -p --permission-mode acceptEdits --model <model> <<'EOF'
@@ -153,7 +157,8 @@ For finished tasks, Grep PLAN-ARCHIVE.md for the ID with `head_limit` 5 instead 
     ) > .tmp/orca/<id>.log 2>&1
     ```
 
-  - **`codex exec` worker** (any host): one background shell call in the same message. It makes the task's worktree and branch, runs Codex there once, and Codex writes its last message (the handover line) to `.tmp/orca/<id>.txt`. `<id>` is the ID in lower case; leave out `-m <model>` for plain `codex` (on PowerShell pipe `@' ... '@ | codex exec ... -`):
+  - **`codex exec` worker**: same worktree and branch; Codex writes its last message (the handover line) to
+    `.tmp/orca/<id>.txt`. Leave out `-m <model>` for plain `codex`:
 
     ```
     mkdir -p .tmp/orca && git worktree add -b orca/<id> .claude/worktrees/<id> <current branch> && codex exec -C .claude/worktrees/<id> -s danger-full-access -m <model> -o .tmp/orca/<id>.txt - <<'EOF' > .tmp/orca/<id>.log 2>&1
@@ -164,7 +169,9 @@ For finished tasks, Grep PLAN-ARCHIVE.md for the ID with `head_limit` 5 instead 
 
     `-s danger-full-access` is needed: in Codex's sandbox the worker can't write the repo's `.git` folder (so it
     can't commit) or the build caches (so Verify fails). It works only inside its own worktree.
-  - **`agy -p` worker** (Claude Code or Codex host): one background shell call in the same message, using `agy` in print mode. It takes the prompt only as an argument (stdin is ignored), and its last output line is the handover line. Leave out `--model <model>` for plain `agy` (on PowerShell pass the prompt via a single-quoted here-string variable):
+  - **`agy -p` worker**: same worktree and branch. `agy` takes the prompt only as an argument (stdin is
+    ignored; on PowerShell put it in a `@' ... '@` variable), and its last output line is the handover line.
+    Leave out `--model <model>` for plain `agy`:
 
     ```
     mkdir -p .tmp/orca && git worktree add -b orca/<id> .claude/worktrees/<id> <current branch> && cd .claude/worktrees/<id> && agy -p "$(cat <<'EOF'
@@ -175,8 +182,8 @@ For finished tasks, Grep PLAN-ARCHIVE.md for the ID with `head_limit` 5 instead 
     ```
 
     `--settings` replaces the user's deny list for this run only, without `git commit`, so the worker can commit on its branch; it still can't push, reset or delete folders.
-    For `claude -p`, `codex exec`, and `agy -p`, if `.claude/worktrees/<id>` is already listed in `git worktree list`, drop
-    the `git worktree add ... &&` part so the worker keeps its changes.
+  - A CLI worker launched again whose `.claude/worktrees/<id>` is still in `git worktree list`: drop the
+    `git worktree add ... &&` part, so it keeps its changes.
 - Workers run in the background. Tell me which ones started (Orca mode: each has its own tab under this
   workspace in Orca), then end your turn: don't wait or poll.
 
@@ -191,9 +198,10 @@ Orca mode: Orca wakes you with the worker's message, or with a line telling you 
   and tell me; I can look at its tab.
 
 Direct mode:
-- Claude `Agent` / Antigravity `invoke_subagent`: when a worker finishes, its result ends with a handover line and names its worktree branch (e.g. `agy/<id>`, or check `git branch` in its workspace).
-- `codex exec`: its handover line is in `.tmp/orca/<id>.txt` (if missing, read the last 40 lines of `.tmp/orca/<id>.log`) and its branch is `orca/<id>`. Delete both files once recorded.
-- `claude -p` / `agy -p`: its handover line is the last line of `.tmp/orca/<id>.log` and its branch is `orca/<id>`. Delete the log once recorded.
+- Agent or `invoke_subagent` worker: its result ends with the handover line and names its branch.
+- CLI worker: the branch is `orca/<id>`. The handover line is the last line of `.tmp/orca/<id>.log`, or for
+  `codex exec` the file `.tmp/orca/<id>.txt` (missing: read the last 40 lines of the log). Delete both files
+  once the row is recorded.
 
 Both modes:
 - PASS -> Status `DONE`; BLOCKED -> `BLOCKED`; PARTIAL -> `PARTIAL`.
