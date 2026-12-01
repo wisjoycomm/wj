@@ -139,9 +139,10 @@ For finished tasks, Grep PLAN-ARCHIVE.md for the ID with `head_limit` 5 instead 
     to `haiku`/`sonnet`/`opus`/`fable` when named. Any other model id: `subagent_type` `orca-worker-<slug>`
     (lowercase id, each run of non-`[a-z0-9]` turned into `-`) and no `model`; if
     `.claude/agents/<that name>.md` is missing, don't start the task and tell me to run `wj plan worker`.
-  - **You are Antigravity, task `agy` or `agy:<model>`**: one `invoke_subagent` call with `TypeName` `self`,
-    `Workspace` `share` (`inherit` in Unity mode), `Role` `<ID> Worker`, `Model` the name after the colon
-    (`pro`, `flash`, `flash_lite`) or `inherit`. Prompt: read `.claude/agents/orca-worker.md` and do it for this
+  - **You are Antigravity, task `agy`, `agy:pro`, `agy:flash` or `agy:flash_lite`**: one `invoke_subagent` call
+    with `TypeName` `self`, `Workspace` `share` (`inherit` in Unity mode), `Role` `<ID> Worker`, `Model` the name
+    after the colon, or `inherit` for plain `agy`. `invoke_subagent` takes no other model: any other
+    `agy:<model id>` runs as the `agy -p` worker. Prompt: read `.claude/agents/orca-worker.md` and do it for this
     row on branch `agy/<id>`, never edit PLAN.md, end with the handover line naming the branch; then the row.
   - **Anything else**: the `claude -p`, `codex exec` or `agy -p` worker below, as a background shell call
     (`run_in_background: true` in Claude Code, `WaitMsBeforeAsync: 500` and
