@@ -10,6 +10,15 @@ newer than the kit a project was set up with.
 - `/orca-orchestrator` without Orca is shorter to follow: a task for the agent you are in uses its own subagent
   tool, every other task runs as a `claude -p`, `codex exec` or `agy -p` worker. `agy:<full model id>` tasks now
   run on Antigravity too, as an `agy -p` worker.
+- The kit fits more projects. Run `wj init` again in a project to get these:
+  - Every `Bash(...)` permission rule gets a `PowerShell(...)` twin. Before, `git push` asked and `git reset --hard`
+    and `git clean` were blocked only in Bash; on Windows they ran unasked in PowerShell.
+  - Every project, with or without a job, now blocks reading `node_modules/`, `.venv/`, `__pycache__/` and the
+    lockfiles of common languages (npm, pnpm, yarn, bun, Go, Rust, PHP, Ruby, Python, NuGet, CocoaPods, Dart, Gradle).
+  - New job `dotnet` (C#, ASP.NET), found by a `.sln` or `.csproj`: rules, `dotnet build` / `test` / `restore`
+    without asking, `obj/` and `bin/` output blocked. `wj verify` runs `dotnet test` when a task has no Verify.
+  - `wj init` finds jobs two folders down (a monorepo, a project in a subfolder), not only in the root.
+  - Job `web` allows the test and typecheck commands of pnpm, yarn and bun too; `python` allows `python -m pytest`.
 
 ## 0.2.19
 - Antigravity compatibility in `wj init` (and `-lite` / `-remove`), `wj doctor`, `wj verify`, `wj check` and `wj map`: installs `GEMINI.md`, `.agents/skills.json`, `.agents/hooks.json`, and updates `wj guard` to enforce `.claude/settings.json` `Read`/`Edit` deny rules (including `.env`, `~/.ssh`, `~/.aws`) for both Claude Code and Antigravity.

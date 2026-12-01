@@ -83,7 +83,7 @@ wj init -remove          take the kit out: only what wj owns, your edits stay; r
 ```
 
 Run it anywhere inside a project; it works from the Git root. The kit targets Claude
-Code, Antigravity (App, CLI `agy`, and IDE) and Codex. It installs the shared agent rules and any job rules (`unity`, `web`, `go`,
+Code, Antigravity (App, CLI `agy`, and IDE) and Codex. It installs the shared agent rules and any job rules (`unity`, `web`, `go`, `dotnet`,
 `python`) into `AGENTS.md`, plus `CLAUDE.md`, `GEMINI.md`, `PLAN.md`, an empty
 `PLAN-ARCHIVE.md` table, the `/orca-orchestrator` and `/orca-dream` skills and
 `orca-worker` subagent in `.claude/` (for Claude Code), shared `.agents/skills/`

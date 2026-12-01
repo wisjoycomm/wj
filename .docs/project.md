@@ -15,7 +15,7 @@ wj init -remove            gỡ kit: chỉ phần của wj (khối wj trong AGEN
                            thùng rác. Thêm -dry-run để chỉ xem danh sách
 ```
 
-Job có sẵn: `unity`, `web`, `go`, `python`.
+Job có sẵn: `unity`, `web`, `go`, `python`, `dotnet`. `wj init` tự dò job ở gốc project và hai cấp thư mục con (monorepo, project nằm trong thư mục con), bỏ qua `node_modules`, `vendor`, `Library`, `bin`, `obj`...; thư mục Unity có file `.sln` không tính là `dotnet`. `wj doctor` chỉ dò ở gốc, nên không tự thêm job.
 
 ### Hai mức: đủ và lite
 
@@ -33,7 +33,7 @@ Kit có hai lớp, cùng một nguồn (`kit/base` và `kit/orca`):
   một lượt Grep hay Read làm được.
 - Bài học ở bản lite: tự viết vào mục `## Lessons` của `AGENTS.md` (ngoài các khối `wj:begin`). Không có
   `/orca-dream` lọc giúp, nên giữ mục này ngắn.
-- Người không cài `wj`: mỗi bản release có `wj-kit-lite-<job>.zip` (`general`, `unity`, `web`, `go`, `python`), do
+- Người không cài `wj`: mỗi bản release có `wj-kit-lite-<job>.zip` (`general`, `unity`, `web`, `go`, `python`, `dotnet`), do
   chính `wj init -lite` sinh ra. Giải nén vào gốc project **mới**. Project đã có `AGENTS.md`, `.gitignore` hay
   `.claude/settings.json` thì đừng giải nén đè: gộp tay, vì zip không biết gộp như `wj init`.
 - Nâng từ lite lên đủ: cài `wj` rồi chạy `wj init`. Tool chỉ thêm phần còn thiếu.
@@ -49,9 +49,13 @@ Chạy lại nhiều lần được: file đã có không bị ghi đè, còn ru
 
 - `allow`: việc chạy không cần hỏi (git chỉ đọc, `git add`, `git commit`,
   subagent `orca-worker`, `orca status` và `orca orchestration worker-start` / `check` / `worker-list`, lệnh test của job). `git push` vẫn hỏi.
+  Mỗi rule `Bash(...)` của kit được `wj init` thêm một bản `PowerShell(...)` giống hệt, vì trên Windows Claude Code
+  chạy lệnh bằng cả hai shell và rule của shell này không áp cho shell kia.
 - `deny`: file Claude Code không được đọc. Luật "đừng đọc" trong `AGENTS.md` chỉ là lời nhắc; ở đây harness
-  chặn hẳn: `PLAN-ARCHIVE.md`, lockfile, `node_modules/`, `.venv/`, `.env`, và `Library/` `Temp/` `Logs/` của Unity
-  (tuỳ job), `go.sum` và `vendor/` của Go. Rule viết dạng `Read(**/node_modules/**)` nên đúng cả với thư mục
+  chặn hẳn. Mọi project, kể cả project không chọn job nào: `.env`, `node_modules/`, `.venv/`, `__pycache__/` và
+  lockfile của các ngôn ngữ phổ biến (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `go.sum`, `Cargo.lock`,
+  `composer.lock`, `Gemfile.lock`, `poetry.lock`, `uv.lock`...). Theo job: `PLAN-ARCHIVE.md`, `Library/` `Temp/`
+  `Logs/` của Unity, `vendor/` của Go, `obj/` và `bin/Debug` `bin/Release` của .NET. Rule viết dạng `Read(**/node_modules/**)` nên đúng cả với thư mục
   nằm sâu trong monorepo. Muốn mở lại một mục thì xoá dòng đó khỏi `deny`.
   Job `unity` còn cấm `Edit` file `*.unity` và `*.prefab` (scene, prefab chỉ sửa qua Unity MCP).
 - `ask`: hỏi bạn trước khi làm. Job `unity`: đọc `*.unity`, `*.prefab`, `*.asset`, `*.mat` (YAML lớn, chỉ đọc
