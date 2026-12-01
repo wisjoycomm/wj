@@ -648,3 +648,59 @@ func TestDetectStacksLooksIntoSubfolders(t *testing.T) {
 		t.Errorf("Unity folder with a .sln: got %q", got)
 	}
 }
+
+func TestInitUpdateAsksNothingAndKeepsJobsAndLevel(t *testing.T) {
+	root := t.TempDir()
+	runInitIn(t, root, "-lite", "-type", "go")
+	writeTestFile(t, filepath.Join(root, "package.json"), "{}") // found, but not installed
+	output := runInitIn(t, root, "-update")
+	if strings.Contains(output, "Project này làm gì") {
+		t.Errorf("-update must not ask for the job:\n%s", output)
+	}
+	agents := readText(t, filepath.Join(root, "AGENTS.md"))
+	if !strings.Contains(agents, blockBegin("go")) || strings.Contains(agents, blockBegin("web")) || strings.Contains(agents, blockBegin("orca")) {
+		t.Errorf("-update must keep the jobs and the lite level:\n%s", output)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".claude", "skills", "orca-orchestrator")); err == nil {
+		t.Error("-update turned a lite project into a full one")
+	}
+	// Without -update, Enter keeps the installed jobs too.
+	if output = runInitIn(t, root); !strings.Contains(output, "Go  (đã cài)") || !strings.Contains(output, "(rule chung + go)") {
+		t.Errorf("a rerun must offer the installed jobs:\n%s", output)
+	}
+}
+
+func TestInitReplacesUneditedOldKitFilesAndOldHookCommand(t *testing.T) {
+	const oldKit = "an older kit's CLAUDE.md\n"
+	kitHistory[kitHash(oldKit)] = true
+	t.Cleanup(func() { delete(kitHistory, kitHash(oldKit)) })
+	root := t.TempDir()
+	claudeMD := filepath.Join(root, "CLAUDE.md")
+	hooks := filepath.Join(root, ".agents", "hooks.json")
+	writeTestFile(t, claudeMD, strings.ReplaceAll(oldKit, "\n", "\r\n"))
+	old, err := json.Marshal(oldAntigravityGuardCommand)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, hooks, `{"wj-guard":{"PreToolUse":[{"matcher":"x","hooks":[{"type":"command","command":`+string(old)+`}]}]}}`)
+	runInitIn(t, root, "-type", "go")
+	kit, err := kitFS.ReadFile(kitBase + "/CLAUDE.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readText(t, claudeMD); got != string(kit) {
+		t.Errorf("an unedited old kit file must become the new kit file, got:\n%s", got)
+	}
+	if backups, _ := filepath.Glob(claudeMD + ".bak-*"); len(backups) != 0 {
+		t.Error("replacing an unedited kit file needs no backup")
+	}
+	if got := readText(t, hooks); !strings.Contains(got, `"wj guard || exit 0"`) || strings.Contains(got, "eval") {
+		t.Errorf("the 0.2.19 hook command must be replaced:\n%s", got)
+	}
+	// A command the user wrote stays.
+	writeTestFile(t, hooks, `{"wj-guard":{"PreToolUse":[{"matcher":"x","hooks":[{"type":"command","command":"my guard"}]}]}}`)
+	runInitIn(t, root, "-type", "go")
+	if got := readText(t, hooks); !strings.Contains(got, "my guard") {
+		t.Errorf("the user's hook command must stay:\n%s", got)
+	}
+}

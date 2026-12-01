@@ -240,17 +240,9 @@ func checkKit(env doctorEnv) []doctorFinding {
 			Fix:    "wj init (xem trước: wj init -dry-run; máy khác không có wj: wj init -lite)",
 		}}
 	}
-	stacks := detectStacks(root)
-	for _, stack := range initStacksList {
-		if strings.Contains(string(agents), blockBegin(stack.id)) {
-			stacks = appendUnique(stacks, stack.id)
-		}
-	}
+	stacks := appendUnique(detectStacks(root), installedStacks(string(agents))...)
 	// A project set up with -lite stays lite: doctor adds nothing that needs wj.
-	_, agyHooksErr := os.Stat(filepath.Join(root, ".agents", "hooks.json"))
-	lite := !strings.Contains(string(agents), blockBegin("orca")) &&
-		!isDir(filepath.Join(root, ".claude", "skills", "orca-orchestrator")) &&
-		agyHooksErr != nil
+	lite := kitIsLite(root, string(agents))
 	changes, err := planInit(root, stacks, false, lite)
 	if err != nil {
 		return nil
