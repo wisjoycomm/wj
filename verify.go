@@ -25,7 +25,7 @@ const verifyHelp = `KIỂM TRA MỘT TASK TRONG WORKTREE (cho worker Orca)
 Lệnh làm gì:
   1. Liệt kê file đã đổi (sửa, staged, mới), cảnh báo file ngoài Scope của task.
   2. Chạy lệnh Verify của task. Verify là - thì tự đoán:
-     Unity EditMode test > script test trong package.json (hoặc tsc --noEmit) > pytest > go test.
+     Unity EditMode test > script test trong package.json (hoặc tsc --noEmit) > pytest > go test > dotnet test.
   3. In phần cuối của output, rồi một dòng kết quả.
 
 Dòng cuối và mã thoát:
@@ -245,7 +245,10 @@ func (v *verifier) run(dir, id string) verdict {
 	if has("go.mod") {
 		return v.check("go test ./...")
 	}
-	return verifySkip("no Verify command in PLAN.md and no known stack (Unity / package.json / pytest / go)")
+	if containsName(detectStacks(v.root), "dotnet") {
+		return v.check("dotnet test --nologo -v q")
+	}
+	return verifySkip("no Verify command in PLAN.md and no known stack (Unity / package.json / pytest / go / dotnet)")
 }
 
 // isSharedCheckout is true outside a linked worktree: the checkout's git dir

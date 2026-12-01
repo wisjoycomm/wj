@@ -581,3 +581,70 @@ func TestInitPreservesAntigravitySkillsAndHooks(t *testing.T) {
 		t.Error("files must not be written when .agents/hooks.json is broken")
 	}
 }
+
+func TestKitFitsMoreProjects(t *testing.T) {
+	// Every Bash rule gets a PowerShell twin, in the same list.
+	root := t.TempDir()
+	runInitIn(t, root, "-type", "dotnet")
+	settings := readText(t, filepath.Join(root, ".claude", "settings.json"))
+	var doc struct {
+		Permissions struct {
+			Allow, Ask, Deny []string
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal([]byte(settings), &doc); err != nil {
+		t.Fatal(err)
+	}
+	lists := map[string][]string{"allow": doc.Permissions.Allow, "ask": doc.Permissions.Ask, "deny": doc.Permissions.Deny}
+	for list, rules := range lists {
+		for _, rule := range rules {
+			twin := "PowerShell(" + strings.TrimPrefix(rule, "Bash(")
+			if strings.HasPrefix(rule, "Bash(") && !containsName(rules, twin) {
+				t.Errorf("%s: %s has no %s", list, rule, twin)
+			}
+		}
+	}
+	for list, want := range map[string]string{"ask": "PowerShell(git push *)", "deny": "PowerShell(git reset --hard *)",
+		"allow": "PowerShell(dotnet test *)"} {
+		if !containsName(lists[list], want) {
+			t.Errorf("%s lacks %s", list, want)
+		}
+	}
+	// A project with no job still gets the common lockfile and dependency rules.
+	plain := t.TempDir()
+	runInitIn(t, plain)
+	for _, want := range []string{"Read(**/node_modules/**)", "Read(**/Cargo.lock)", "Read(**/go.sum)"} {
+		if !strings.Contains(readText(t, filepath.Join(plain, ".claude", "settings.json")), want) {
+			t.Errorf("plain project lacks %s", want)
+		}
+	}
+	// A second run adds nothing, and -remove takes the Orca twins out again.
+	before := readText(t, filepath.Join(root, ".claude", "settings.json"))
+	runInitIn(t, root, "-type", "dotnet")
+	if after := readText(t, filepath.Join(root, ".claude", "settings.json")); after != before {
+		t.Error("second run changed settings.json")
+	}
+	runInitIn(t, root, "-remove")
+	if left := readText(t, filepath.Join(root, ".claude", "settings.json")); strings.Contains(left, "orca status") {
+		t.Errorf("-remove left an Orca rule:\n%s", left)
+	}
+}
+
+func TestDetectStacksLooksIntoSubfolders(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "apps", "web", "package.json"), "{}")
+	writeTestFile(t, filepath.Join(root, "Game", "ProjectSettings", "ProjectVersion.txt"), "x")
+	writeTestFile(t, filepath.Join(root, "Game", "Game.sln"), "x") // written by the Unity Editor
+	writeTestFile(t, filepath.Join(root, "server", "Api.sln"), "x")
+	writeTestFile(t, filepath.Join(root, "node_modules", "dep", "go.mod"), "x")
+	writeTestFile(t, filepath.Join(root, "a", "b", "c", "pyproject.toml"), "x") // too deep
+	if got := strings.Join(detectStacksDeep(root), ","); got != "unity,web,dotnet" {
+		t.Errorf("deep: got %q", got)
+	}
+	if got := detectStacks(root); len(got) != 0 {
+		t.Errorf("root only: got %v", got)
+	}
+	if got := strings.Join(detectStacks(filepath.Join(root, "Game")), ","); got != "unity" {
+		t.Errorf("Unity folder with a .sln: got %q", got)
+	}
+}

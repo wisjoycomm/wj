@@ -12,7 +12,7 @@ disable-model-invocation: true
    it from `git log --oneline v<last>..HEAD` if missing, and commit it on the current branch.
 3. Run `sh .tools/release-new-wj-version/release-new-version.sh <version>`. Add `-p` to refresh `prices.json` first. `-h` lists every step.
 
-Output: one `== <step>` line per step, then the release URL and asset count (the last release had 23). Exit 0 means
+Output: one `== <step>` line per step, then the release URL and asset count (the last release had 23; 0.2.20 adds `wj-kit-lite-dotnet.zip`). Exit 0 means
 the release is published. A `FAIL: ...` line names the step and the log in `.tmp/release/` to search; fix the cause
 and run it again. Steps already done (commit, PR) are skipped or fail loudly, never repeated silently: if it failed
 after the tag was pushed, don't re-run, check `gh run list` instead.

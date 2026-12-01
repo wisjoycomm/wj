@@ -38,7 +38,7 @@ jobs:
           # wj init -lite itself, so it never differs from what wj installs.
           # Built outside the checkout: wj init works from the Git root it finds.
           dist="$PWD"
-          for job in general unity web go python; do
+          for job in general unity web go python dotnet; do
             out="$RUNNER_TEMP/kit/$job"
             mkdir -p "$out"
             type_flag=()

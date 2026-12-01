@@ -262,7 +262,7 @@ const helpInit = `SETUP BAN ĐẦU CHO MỘT PROJECT
                               File bạn đã sửa và phần bạn tự viết giữ nguyên; file gỡ vào thùng rác.
                               Thêm -dry-run để chỉ xem danh sách
 
-Loại job: unity, web, go, python. Luôn có rule chung cho mọi agent.
+Loại job: unity, web, go, python, dotnet. Luôn có rule chung cho mọi agent.
 
 Tool cài (cho Claude Code và Antigravity):
   AGENTS.md              rule chung + rule theo job

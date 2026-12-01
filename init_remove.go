@@ -219,6 +219,7 @@ func planRemoveSettings(root string) (initChange, bool, error) {
 	if err = json.Unmarshal(data, &kit); err != nil {
 		return initChange{}, false, fmt.Errorf("%s/dot-claude/settings.json: %w", kitOrca, err)
 	}
+	mirrorShellRules(kit)
 	if !unmergeSettings(doc, kit) {
 		return initChange{path: path, status: "giữ nguyên (không có phần của wj)"}, true, nil
 	}

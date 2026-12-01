@@ -32,8 +32,9 @@ Note its **ID**, **Task**, **Scope** and **Verify**. If the prompt has no row or
 Verify by hand, from your worktree's root (for Unity projects set the Bash timeout to 600000):
 1. `git status --short`: every changed file must be inside Scope (see step 3), and PLAN.md must be untouched.
 2. Run the task's Verify command from your row. If Verify is `-`: `npm test --silent` (package.json with a test
-   script), else `pytest -q --tb=short --maxfail=1`, else `go test ./...`. Unity: no auto-detect, report
-   BLOCKED `Verify needed` instead of guessing.
+   script), else `pytest -q --tb=short --maxfail=1`, else `go test ./...` (go.mod), else
+   `dotnet test --nologo -v q` (a `.sln` or `.csproj` in the root). Unity or anything else: no auto-detect,
+   report BLOCKED `Verify needed` instead of guessing.
 3. Judge by the exit code, keep only the last ~40 lines of output, and count a failure as one strike.
 Exit 0 is PASS, non-zero is FAIL, a missing tool or dependency is NOT_VERIFIED:
 

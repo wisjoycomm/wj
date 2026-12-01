@@ -76,7 +76,7 @@ func kitOverrides(stacks []string) map[string]string {
 type initStack struct {
 	id     string
 	label  string
-	detect []string // any of these files in the project root means this stack
+	detect []string // any of these files in a folder means this stack; a name may use *
 }
 
 var initStacksList = []initStack{
@@ -84,7 +84,13 @@ var initStacksList = []initStack{
 	{"web", "Web (Node, React, Next...)", []string{"package.json"}},
 	{"go", "Go", []string{"go.mod"}},
 	{"python", "Python", []string{"pyproject.toml", "requirements.txt", "setup.py"}},
+	{"dotnet", ".NET (C#, ASP.NET...)", []string{"*.sln", "*.slnx", "*.csproj"}},
 }
+
+// detectSkip are folders the deep search does not enter: dependencies and build
+// output, where a marker file says nothing about the project itself.
+var detectSkip = map[string]bool{"node_modules": true, "vendor": true, "Library": true, "Packages": true,
+	"Temp": true, "obj": true, "bin": true, "dist": true, "build": true, "target": true}
 
 // initChange is one planned file result. Nothing is written until every change
 // has been worked out, so a broken file stops the run before it touches anything.
@@ -184,7 +190,7 @@ func chooseStacks(types, root string, input io.Reader, out io.Writer) ([]string,
 	if types != "" {
 		return parseChoices(types, names)
 	}
-	detected := detectStacks(root)
+	detected := detectStacksDeep(root)
 	labels := make([]string, 0, len(initStacksList))
 	for _, stack := range initStacksList {
 		label := stack.label
@@ -208,13 +214,57 @@ func chooseStacks(types, root string, input io.Reader, out io.Writer) ([]string,
 	return parseChoices(answer, names)
 }
 
+// detectStacks names the stacks whose marker files are in this one folder.
 func detectStacks(root string) []string {
 	var found []string
+	entries, _ := os.ReadDir(root)
 	for _, stack := range initStacksList {
+		// The Unity Editor writes .sln and .csproj files into its project folder.
+		if stack.id == "dotnet" && containsName(found, "unity") {
+			continue
+		}
 		for _, file := range stack.detect {
-			if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(file))); err == nil {
-				found = appendUnique(found, stack.id)
+			if !strings.Contains(file, "*") {
+				if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(file))); err == nil {
+					found = appendUnique(found, stack.id)
+				}
+				continue
 			}
+			for _, entry := range entries {
+				if ok, _ := filepath.Match(file, entry.Name()); ok && !entry.IsDir() {
+					found = appendUnique(found, stack.id)
+				}
+			}
+		}
+	}
+	return found
+}
+
+// detectStacksDeep also looks two folders down, for a monorepo or a project
+// kept in a subfolder (apps/web/package.json, Game/ProjectSettings). It only
+// feeds the question wj init asks; wj doctor keeps to the root, so it never
+// adds a job to a project on its own.
+func detectStacksDeep(root string) []string {
+	seen := detectStacks(root)
+	var walk func(dir string, depth int)
+	walk = func(dir string, depth int) {
+		entries, _ := os.ReadDir(dir)
+		for _, entry := range entries {
+			if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || detectSkip[entry.Name()] {
+				continue
+			}
+			sub := filepath.Join(dir, entry.Name())
+			seen = appendUnique(seen, detectStacks(sub)...)
+			if depth < 2 {
+				walk(sub, depth+1)
+			}
+		}
+	}
+	walk(root, 1)
+	var found []string
+	for _, stack := range initStacksList { // menu order
+		if containsName(seen, stack.id) {
+			found = append(found, stack.id)
 		}
 	}
 	return found
@@ -493,6 +543,7 @@ func planSettings(root string, stacks []string, lite bool) (initChange, error) {
 		if err = json.Unmarshal(data, &kit); err != nil {
 			return initChange{}, fmt.Errorf("%s: %w", source, err)
 		}
+		mirrorShellRules(kit)
 		// The project turned the guard off: don't put its hook back.
 		if env, _ := doc["env"].(map[string]any); env != nil {
 			if value, _ := env[guardOffKey].(string); guardIsOff(value) {
@@ -516,6 +567,25 @@ func planSettings(root string, stacks []string, lite bool) (initChange, error) {
 		status = "thêm quyền"
 	}
 	return initChange{path: path, text: buf.String(), write: true, status: status}, nil
+}
+
+// mirrorShellRules gives every Bash(...) rule of a kit layer a PowerShell(...)
+// twin. On Windows Claude Code runs commands in either shell, and a rule
+// written for one does not cover the other: without the twin `git push` asks
+// in Bash and runs unasked in PowerShell.
+func mirrorShellRules(kit map[string]any) {
+	permissions, _ := kit["permissions"].(map[string]any)
+	for key, value := range permissions {
+		rules, _ := value.([]any)
+		for _, rule := range rules { // the twins appended below are not visited
+			if name, _ := rule.(string); strings.HasPrefix(name, "Bash(") {
+				rules = append(rules, "PowerShell("+strings.TrimPrefix(name, "Bash("))
+			}
+		}
+		if rules != nil {
+			permissions[key] = rules
+		}
+	}
 }
 
 func encodeConfigJSON(doc map[string]any) (string, error) {
