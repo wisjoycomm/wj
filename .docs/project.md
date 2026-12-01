@@ -15,7 +15,7 @@ wj init -remove            gỡ kit: chỉ phần của wj (khối wj trong AGEN
                            thùng rác. Thêm -dry-run để chỉ xem danh sách
 ```
 
-Job có sẵn: `unity`, `web`, `go`, `python`, `dotnet`. `wj init` tự dò job ở gốc project và hai cấp thư mục con (monorepo, project nằm trong thư mục con), bỏ qua `node_modules`, `vendor`, `Library`, `bin`, `obj`...; thư mục Unity có file `.sln` không tính là `dotnet`. `wj doctor` chỉ dò ở gốc, nên không tự thêm job.
+Job có sẵn: `unity`, `web`, `go`, `python`, `dotnet`. `wj init` tự dò job ở gốc project và hai cấp thư mục con (monorepo, project nằm trong thư mục con), bỏ qua `node_modules`, `vendor`, `Library`, `bin`, `obj`...; thư mục Unity có file `.sln` không tính là `dotnet`. `wj doctor` vẫn chỉ dò ở gốc như trước (job thấy ở gốc mà chưa cài thì nó báo và thêm khi sửa); job nằm trong thư mục con thì chỉ `wj init` gợi ý.
 
 ### Hai mức: đủ và lite
 

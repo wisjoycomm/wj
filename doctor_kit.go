@@ -266,7 +266,7 @@ func checkKit(env doctorEnv) []doctorFinding {
 		Key:    "kit:" + filepath.Base(root),
 		Title:  fmt.Sprintf("Kit của project cũ hơn wj này (%d mục): %s", len(lines), root),
 		Detail: strings.Join(lines, "\n"),
-		Fix:    "wj init (chỉ thêm, không ghi đè: file khác bản kit được Claude Code gộp vào, bản cũ .bak)",
+		Fix:    "wj init (file kit bạn chưa sửa lấy bản mới; file bạn đã sửa được Claude Code gộp vào, bản cũ .bak)",
 		fix: func(out io.Writer) error {
 			initMerger = newInitMerger(out)
 			defer func() { initMerger = nil }()

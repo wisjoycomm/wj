@@ -273,8 +273,8 @@ func detectStacks(root string) []string {
 
 // detectStacksDeep also looks two folders down, for a monorepo or a project
 // kept in a subfolder (apps/web/package.json, Game/ProjectSettings). It only
-// feeds the question wj init asks; wj doctor keeps to the root, so it never
-// adds a job to a project on its own.
+// feeds the question wj init asks; wj doctor keeps to the root as before, so
+// the deeper search never makes it add a job.
 func detectStacksDeep(root string) []string {
 	seen := detectStacks(root)
 	var walk func(dir string, depth int)
