@@ -3,9 +3,22 @@
     "allow": [
       "Bash(npm ci)",
       "Bash(npm install)",
+      "Bash(npm test)",
       "Bash(npm test *)",
       "Bash(pnpm install --frozen-lockfile)",
-      "Bash(npx vitest run *)"
+      "Bash(pnpm test)",
+      "Bash(pnpm test *)",
+      "Bash(yarn install --frozen-lockfile)",
+      "Bash(yarn test)",
+      "Bash(yarn test *)",
+      "Bash(bun install --frozen-lockfile)",
+      "Bash(bun run test)",
+      "Bash(bun run test *)",
+      "Bash(npx vitest run *)",
+      "Bash(npx --no-install tsc --noEmit *)",
+      "Bash(pnpm exec tsc --noEmit *)",
+      "Bash(yarn exec tsc --noEmit *)",
+      "Bash(bunx tsc --noEmit *)"
     ],
     "deny": [
       "Read(**/node_modules/**)",

@@ -1,8 +1,11 @@
 {
   "permissions": {
     "allow": [
+      "Bash(pytest)",
       "Bash(pytest *)",
-      "Bash(uv run pytest *)"
+      "Bash(uv run pytest)",
+      "Bash(uv run pytest *)",
+      "Bash(python -m pytest *)"
     ],
     "deny": [
       "Read(**/.venv/**)",
