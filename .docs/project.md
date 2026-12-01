@@ -127,7 +127,7 @@ Không bị chặn: đọc một khoảng (`offset` + `limit`, hoặc `StartLine
   `hooks` trong `.claude/settings.json` cũng như `wj-guard` trong `.agents/hooks.json` mà `wj init` hay `wj doctor` không thêm lại. Các phần khác của kit (file cấm đọc, giới hạn output) vẫn giữ.
 - Guard không bao giờ làm hỏng phiên: JSON lạ, file không đọc được, lệnh shell phức tạp (here-document, `cd` rồi mới
   đọc) đều được cho qua. Nó chặn trường hợp rõ ràng, không cố đoán.
-- Lệnh của hook ở Claude Code là `command -v wj >/dev/null 2>&1 && wj guard || true`; ở Antigravity là `wj guard || exit 0` (Antigravity chạy nó bằng `sh -c` hay `cmd /c`; cả hai hiểu cú pháp này): máy chưa có `wj`, hoặc `wj` bản cũ chưa
+- Lệnh của hook ở Claude Code là `command -v wj >/dev/null 2>&1 && wj guard || true`; ở Antigravity là `wj guard || exit 0` (Antigravity chạy nó bằng `cmd /c` trên Windows, `sh -c` trên Unix; mới thử trên Windows): máy chưa có `wj`, hoặc `wj` bản cũ chưa
   có lệnh `guard`, thì hook im lặng cho qua. Antigravity coi output rỗng với mã thoát 0 là cho qua, còn mã thoát khác 0 là chặn lượt đó. Muốn có guard thì `wj update`.
 - Đã thử thật (`agy` CLI trên Windows, 2026-12-01): `read_file` cả file 662 dòng bị chặn với đúng lý do; đọc có
   `StartLine`/`EndLine` thì qua; hook `wj-missing guard || exit 0` cho qua, hook không có `|| exit 0` thì chặn mọi lượt.
