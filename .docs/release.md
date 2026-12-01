@@ -18,7 +18,9 @@ Trong Claude Code: `/release 0.2.12` (skill `.claude/skills/release/`).
 ## Script làm gì
 
 1. Kiểm tra: số version dạng `0.2.12`, cây làm việc sạch, có mục changelog, tag `v<version>` chưa có.
-2. `gofmt -l .`, `go vet ./...`, `go test ./...`. Log nằm trong `.tmp/release/`.
+2. Ghi lại `kit-history.txt` (`.tools/release-new-wj-version/write-kit-history.sh`: hash của mọi file kit trong
+   mọi tag và trong HEAD) và commit nếu nó đổi. `wj init` dùng file này để biết file kit nào người dùng chưa sửa.
+   Rồi `gofmt -l .`, `go vet ./...`, `go test ./...`. Log nằm trong `.tmp/release/`.
 3. Ghi số mới vào `VERSION` và `.claude/wj-kit`, commit `chore: release <version>`.
 4. Đẩy nhánh, mở PR vào `main` với nội dung là mục changelog, rồi merge.
 5. Cập nhật `main` ở máy, gắn tag `v<version>` và đẩy tag. Tag kích hoạt workflow `Release`

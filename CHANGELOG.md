@@ -5,14 +5,18 @@ newer than the kit a project was set up with.
 
 ## 0.2.20
 - The Antigravity `wj guard` hook in `.agents/hooks.json` is now the short `wj guard || exit 0`; a machine
-  without `wj` still lets every call through (tested with `agy` on Windows). A project set up with 0.2.19 keeps its old command; delete
-  the `wj-guard` key in `.agents/hooks.json` and run `wj init` to get the new one.
+  without `wj` still lets every call through (tested with `agy` on Windows). `wj init` replaces the 0.2.19
+  command; a command you changed yourself stays.
+- `wj init -update` is the one command to bring a project to the new kit: it asks nothing, keeps the project's
+  jobs and its level (a lite project stays lite), and removes old kit files. A kit file you never edited is
+  replaced by the new one; before, it was merged by Claude Code and could keep old text. A file you edited is
+  still merged, with a backup. Without `-update`, Enter now keeps the jobs the project has.
 - `/orca-orchestrator` without Orca is shorter to follow: a task for the agent you are in uses its own subagent
   tool, every other task runs as a `claude -p`, `codex exec` or `agy -p` worker. `agy:<full model id>` tasks now
   run on Antigravity too, as an `agy -p` worker.
-- The kit fits more projects. Run `wj init` again in a project to get these:
-  - Every `Bash(...)` permission rule gets a `PowerShell(...)` twin. Before, `git push` asked and `git reset --hard`
-    and `git clean` were blocked only in Bash; on Windows they ran unasked in PowerShell.
+- The kit fits more projects. Run `wj init -update` in a project to get these:
+  - Every `Bash(...)` permission rule gets a `PowerShell(...)` twin. Before, the kit's rules for `git push` (ask),
+    `git reset --hard` and `git clean` (deny) were written for Bash only.
   - Every project, with or without a job, now blocks reading `node_modules/`, `.venv/`, `__pycache__/` and the
     lockfiles of common languages (npm, pnpm, yarn, bun, Go, Rust, PHP, Ruby, Python, NuGet, CocoaPods, Dart, Gradle).
   - New job `dotnet` (C#, ASP.NET), found by a `.sln` or `.csproj`: rules, `dotnet build` / `test` / `restore`

@@ -7,7 +7,7 @@ cd <project>
 wj init                    tự nhận job, hoặc hỏi
 wj init -type unity,web    chọn job
 wj init -dry-run           xem trước
-wj init -update            project cài bằng kit cũ: xoá file kit cũ (file khác bản kit luôn được gộp, xem dưới)
+wj init -update            project đã có kit: không hỏi gì, giữ job và mức cũ, lấy bản kit mới, xoá file kit cũ
 wj init -no-merge          không nhờ Claude Code gộp file đã có, không chuyển scripts/ docs/ cũ
 wj init -lite              chỉ phần không cần wj (xem "Hai mức" bên dưới)
 wj init -remove            gỡ kit: chỉ phần của wj (khối wj trong AGENTS.md, file giống bản kit,
@@ -73,10 +73,26 @@ Chạy lại nhiều lần được: file đã có không bị ghi đè, còn ru
 mọi bước (Grep `PLAN.md`, tự chạy lệnh Verify, tự ghi archive). Chỉ hook `wj guard` là harness gọi, và nó tự bỏ qua
 khi máy không có `wj`. `wj init` ghi phiên bản `wj` đã cài kit vào `.claude/wj-kit` (commit file này; bản
 lite không có file này) mỗi lần chạy, và in các mục của `CHANGELOG.md` mới hơn số cũ: kit đổi gì kể từ lần trước.
-Project cài bằng
-kit cũ: `wj init -update` xoá script `.ps1` và skill `orca-stateless-worker` cũ.
 
-**File đã có và khác bản kit không bao giờ bị ghi đè.** Mỗi lần `wj init` (có hay không `-update`, kể cả bản sửa của
+**Lên bản kit mới: `wj init -update`.** Chạy trong project đã có kit, sau khi `wj update`. Lệnh không hỏi gì: giữ
+đúng các job đang có trong `AGENTS.md` và giữ mức (project lite vẫn là lite), không thêm job mà nó dò thấy. Nó làm
+mọi thứ `wj init` làm, và xoá thêm file kit cũ không còn dùng (script `.ps1`, skill `orca-stateless-worker`). Xem
+trước bằng `wj init -update -dry-run`. Project chưa có kit thì `-update` hỏi job như `wj init` thường. `wj init`
+không có `-update` vẫn hỏi job; Enter giữ các job đã cài (ghi `(đã cài)` trong danh sách).
+
+Mỗi file của kit trong project rơi vào một trong ba trường hợp:
+
+| File trong project | `wj init` làm gì |
+|---|---|
+| Giống bản kit mới | Không đụng. |
+| Giống hệt bản một kit cũ đã phát hành (bạn chưa sửa) | Thay bằng bản kit mới, không sao lưu, không hỏi agent. |
+| Khác mọi bản kit (bạn đã sửa) | Nhờ Claude Code gộp bản kit vào, bản cũ sao lưu `.bak-<giờ>` (đoạn dưới). |
+
+Tool biết "bản kit cũ" nhờ `kit-history.txt`: hash của mọi file kit trong mọi bản đã phát hành, do
+`.tools/release-new-wj-version/write-kit-history.sh` ghi lại mỗi lần release. Hook `wj-guard` trong
+`.agents/hooks.json` cũng vậy: lệnh của kit 0.2.19 được đổi sang lệnh mới, lệnh bạn tự sửa thì giữ.
+
+**File bạn đã sửa không bao giờ bị ghi đè.** Mỗi lần `wj init` (có hay không `-update`, kể cả bản sửa của
 `wj doctor`), tool nhờ Claude Code (`claude -p`, chạy ngoài project) gộp bản kit vào file của bạn: giữ mọi dòng bạn
 viết, thêm phần kit mới có, chỗ hai bên nói khác nhau thì giữ của bạn. Bản cũ sao lưu `.bak-<giờ>`. Bản gộp ngắn hơn
 hẳn file của bạn thì bị bỏ và file giữ nguyên. Kit đã gộp vào file nào ghi trong `.claude/wj-merged.json` (commit
