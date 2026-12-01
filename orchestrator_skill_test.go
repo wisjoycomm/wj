@@ -37,9 +37,12 @@ func TestOrchestratorSkill(t *testing.T) {
 	if !bytes.Contains(agyRepo, []byte(repoPath)) {
 		t.Errorf("%s must point to %s", agyRepoPath, repoPath)
 	}
-	for _, command := range []string{"codex exec", "claude -p", "agy -p", "invoke_subagent", "--agent antigravity"} {
-		if !bytes.Contains(repo, []byte(command)) {
-			t.Errorf("%s and %s must name %q", repoPath, kitPath, command)
+	for _, want := range []string{
+		"codex exec", "claude -p", "agy -p", "invoke_subagent", "--agent antigravity",
+		"NotificationTimeoutSeconds", "`agy:<model id>` runs as the `agy -p` worker",
+	} {
+		if !bytes.Contains(repo, []byte(want)) {
+			t.Errorf("%s and %s must mention %q", repoPath, kitPath, want)
 		}
 	}
 }
