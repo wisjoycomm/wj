@@ -144,7 +144,8 @@ For finished tasks, Grep PLAN-ARCHIVE.md for the ID with `head_limit` 5 instead 
     (`pro`, `flash`, `flash_lite`) or `inherit`. Prompt: read `.claude/agents/orca-worker.md` and do it for this
     row on branch `agy/<id>`, never edit PLAN.md, end with the handover line naming the branch; then the row.
   - **Anything else**: the `claude -p`, `codex exec` or `agy -p` worker below, as a background shell call
-    (`run_in_background: true` in Claude Code, `WaitMsBeforeAsync: 500` in Antigravity). On PowerShell pipe the
+    (`run_in_background: true` in Claude Code, `WaitMsBeforeAsync: 500` and
+    `NotificationTimeoutSeconds: 1800` in Antigravity). On PowerShell pipe the
     prompt into `claude -p` or `codex exec` with `@' ... '@ | <command>` instead of the here-document.
   - **`claude -p` worker**: makes `.claude/worktrees/<id>` on branch `orca/<id>` and runs `claude -p` once
     (leave out `--model <model>` for plain `claude`):
