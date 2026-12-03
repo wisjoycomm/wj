@@ -3,6 +3,31 @@
 What changed for your projects and for you, newest first, a few lines per version. `wj init` shows the entries
 newer than the kit a project was set up with.
 
+## 0.2.20
+- The Antigravity `wj guard` hook in `.agents/hooks.json` is now the short `wj guard || exit 0`; a machine
+  without `wj` still lets every call through (tested with `agy` on Windows). `wj init` replaces the 0.2.19
+  command; a command you changed yourself stays.
+- `wj init -update` is the one command to bring a project to the new kit: it asks nothing, keeps the project's
+  jobs and its level (a lite project stays lite), and removes old kit files. A kit file you never edited is
+  replaced by the new one; before, it was merged by Claude Code and could keep old text. A file you edited is
+  still merged, with a backup. Without `-update`, Enter now keeps the jobs the project has.
+- `/orca-orchestrator` without Orca is shorter to follow: a task for the agent you are in uses its own subagent
+  tool, every other task runs as a `claude -p`, `codex exec` or `agy -p` worker. `agy:<full model id>` tasks now
+  run on Antigravity too, as an `agy -p` worker.
+- Skills are two tiers: one thin top-level `SKILL.md` per area of work (the only part loaded every session) and
+  each job in `jobs/<job>.md`, read only when needed. `AGENTS.md` says so; `wj init -update` and `wj doctor`
+  now report a project with more than 25 top-level skills, or a `SKILL.md` over 3000 bytes without `jobs/`.
+  They only report: ask an agent to regroup. The kit's own `orca-*` skills are left out.
+- The kit fits more projects. Run `wj init -update` in a project to get these:
+  - Every `Bash(...)` permission rule gets a `PowerShell(...)` twin. Before, the kit's rules for `git push` (ask),
+    `git reset --hard` and `git clean` (deny) were written for Bash only.
+  - Every project, with or without a job, now blocks reading `node_modules/`, `.venv/`, `__pycache__/` and the
+    lockfiles of common languages (npm, pnpm, yarn, bun, Go, Rust, PHP, Ruby, Python, NuGet, CocoaPods, Dart, Gradle).
+  - New job `dotnet` (C#, ASP.NET), found by a `.sln` or `.csproj`: rules, `dotnet build` / `test` / `restore`
+    without asking, `obj/` and `bin/` output blocked. `wj verify` runs `dotnet test` when a task has no Verify.
+  - `wj init` finds jobs two folders down (a monorepo, a project in a subfolder), not only in the root.
+  - Job `web` allows the test and typecheck commands of pnpm, yarn and bun too; `python` allows `python -m pytest`.
+
 ## 0.2.19
 - Antigravity compatibility in `wj init` (and `-lite` / `-remove`), `wj doctor`, `wj verify`, `wj check` and `wj map`: installs `GEMINI.md`, `.agents/skills.json`, `.agents/hooks.json`, and updates `wj guard` to enforce `.claude/settings.json` `Read`/`Edit` deny rules (including `.env`, `~/.ssh`, `~/.aws`) for both Claude Code and Antigravity.
 - Symmetric `/orca-orchestrator` and `/orca-dream` across Claude Code, Antigravity (`agy`) and Codex: whichever agent runs `/orca-orchestrator` becomes the orchestrator (using Orca when running, or direct `Agent`/`invoke_subagent`/`claude -p`/`codex exec`/`agy -p` without Orca), with shared `.agents/skills/` wrappers (`orca-orchestrator`, `orca-dream`, `review-branch`) and `.agents/skills.json` excluding wrapped skills to prevent duplicates.

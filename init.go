@@ -76,7 +76,7 @@ func kitOverrides(stacks []string) map[string]string {
 type initStack struct {
 	id     string
 	label  string
-	detect []string // any of these files in the project root means this stack
+	detect []string // any of these files in a folder means this stack; a name may use *
 }
 
 var initStacksList = []initStack{
@@ -84,7 +84,13 @@ var initStacksList = []initStack{
 	{"web", "Web (Node, React, Next...)", []string{"package.json"}},
 	{"go", "Go", []string{"go.mod"}},
 	{"python", "Python", []string{"pyproject.toml", "requirements.txt", "setup.py"}},
+	{"dotnet", ".NET (C#, ASP.NET...)", []string{"*.sln", "*.slnx", "*.csproj"}},
 }
+
+// detectSkip are folders the deep search does not enter: dependencies and build
+// output, where a marker file says nothing about the project itself.
+var detectSkip = map[string]bool{"node_modules": true, "vendor": true, "Library": true, "Packages": true,
+	"Temp": true, "obj": true, "bin": true, "dist": true, "build": true, "target": true}
 
 // initChange is one planned file result. Nothing is written until every change
 // has been worked out, so a broken file stops the run before it touches anything.
@@ -102,7 +108,7 @@ func runInit(args []string, input io.Reader, out io.Writer) error {
 	flags.SetOutput(out)
 	types := flags.String("type", "", "loại job, vd unity hoặc web,go (bỏ trống thì tool hỏi)")
 	dry := flags.Bool("dry-run", false, "chỉ in ra sẽ làm gì, không ghi file")
-	update := flags.Bool("update", false, "lấy bản kit mới: file khác bản kit được Claude Code gộp vào (bản cũ sao lưu .bak), xoá file kit cũ")
+	update := flags.Bool("update", false, "project đã có kit: không hỏi gì, giữ nguyên job và mức (đủ hay lite), lấy bản kit mới và xoá file kit cũ")
 	noMerge := flags.Bool("no-merge", false, "không nhờ Claude Code: file đã có và khác bản kit giữ nguyên, scripts/ và docs/ cũ không chuyển")
 	lite := flags.Bool("lite", false, "chỉ cài phần không cần wj: rule, quyền, file cấm đọc (không skill Orca, không hook)")
 	remove := flags.Bool("remove", false, "gỡ kit khỏi project: chỉ phần của wj, file bạn đã sửa giữ nguyên (vào thùng rác)")
@@ -130,8 +136,13 @@ func runInit(args []string, input io.Reader, out io.Writer) error {
 	if *remove {
 		return runInitRemove(root, *dry, out)
 	}
-	stacks, err := chooseStacks(*types, root, input, out)
-	if err != nil {
+	// -update on a project that has the kit asks nothing: same jobs, same level.
+	agents, _ := os.ReadFile(filepath.Join(root, "AGENTS.md"))
+	var stacks []string
+	if *update && *types == "" && strings.Contains(string(agents), "<!-- wj:begin ") {
+		stacks = installedStacks(string(agents))
+		*lite = *lite || kitIsLite(root, string(agents))
+	} else if stacks, err = chooseStacks(*types, root, string(agents), input, out); err != nil {
 		return err
 	}
 	if !*noMerge {
@@ -157,6 +168,9 @@ func runInit(args []string, input io.Reader, out io.Writer) error {
 	}
 	if !*dry {
 		printProjectMap(out, root)
+		if *update {
+			printSkillTierCheck(out, root)
+		}
 		if news := changesSince(changelogText, strings.TrimSpace(string(oldKit)), strings.TrimSpace(buildVersion)); news != "" {
 			fmt.Fprintf(out, "\nKit đổi gì từ wj %s (CHANGELOG.md):\n%s\n", strings.TrimSpace(string(oldKit)), news)
 		}
@@ -176,7 +190,26 @@ func initMenu(input io.Reader, out io.Writer) error {
 	return runInit([]string{dir}, input, out)
 }
 
-func chooseStacks(types, root string, input io.Reader, out io.Writer) ([]string, error) {
+// installedStacks are the jobs whose rules the project's AGENTS.md already has.
+func installedStacks(agents string) []string {
+	var found []string
+	for _, stack := range initStacksList {
+		if strings.Contains(agents, blockBegin(stack.id)) {
+			found = append(found, stack.id)
+		}
+	}
+	return found
+}
+
+// kitIsLite says the project was set up with -lite: no Orca rules, no
+// orchestrator skill and no guard hook for Antigravity.
+func kitIsLite(root, agents string) bool {
+	_, hooksErr := os.Stat(filepath.Join(root, filepath.FromSlash(antigravityHooksRel)))
+	return !strings.Contains(agents, blockBegin("orca")) &&
+		!isDir(filepath.Join(root, ".claude", "skills", "orca-orchestrator")) && hooksErr != nil
+}
+
+func chooseStacks(types, root, agents string, input io.Reader, out io.Writer) ([]string, error) {
 	names := make([]string, 0, len(initStacksList))
 	for _, stack := range initStacksList {
 		names = append(names, stack.id)
@@ -184,11 +217,18 @@ func chooseStacks(types, root string, input io.Reader, out io.Writer) ([]string,
 	if types != "" {
 		return parseChoices(types, names)
 	}
-	detected := detectStacks(root)
+	found := detectStacksDeep(root)
+	// A project that has jobs keeps them on Enter; what the search finds is only a hint.
+	detected := installedStacks(agents)
+	if len(detected) == 0 {
+		detected = found
+	}
 	labels := make([]string, 0, len(initStacksList))
 	for _, stack := range initStacksList {
 		label := stack.label
-		if containsName(detected, stack.id) {
+		if strings.Contains(agents, blockBegin(stack.id)) {
+			label += "  (đã cài)"
+		} else if containsName(found, stack.id) {
 			label += "  (phát hiện trong project)"
 		}
 		labels = append(labels, label)
@@ -208,13 +248,57 @@ func chooseStacks(types, root string, input io.Reader, out io.Writer) ([]string,
 	return parseChoices(answer, names)
 }
 
+// detectStacks names the stacks whose marker files are in this one folder.
 func detectStacks(root string) []string {
 	var found []string
+	entries, _ := os.ReadDir(root)
 	for _, stack := range initStacksList {
+		// The Unity Editor writes .sln and .csproj files into its project folder.
+		if stack.id == "dotnet" && containsName(found, "unity") {
+			continue
+		}
 		for _, file := range stack.detect {
-			if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(file))); err == nil {
-				found = appendUnique(found, stack.id)
+			if !strings.Contains(file, "*") {
+				if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(file))); err == nil {
+					found = appendUnique(found, stack.id)
+				}
+				continue
 			}
+			for _, entry := range entries {
+				if ok, _ := filepath.Match(file, entry.Name()); ok && !entry.IsDir() {
+					found = appendUnique(found, stack.id)
+				}
+			}
+		}
+	}
+	return found
+}
+
+// detectStacksDeep also looks two folders down, for a monorepo or a project
+// kept in a subfolder (apps/web/package.json, Game/ProjectSettings). It only
+// feeds the question wj init asks; wj doctor keeps to the root as before, so
+// the deeper search never makes it add a job.
+func detectStacksDeep(root string) []string {
+	seen := detectStacks(root)
+	var walk func(dir string, depth int)
+	walk = func(dir string, depth int) {
+		entries, _ := os.ReadDir(dir)
+		for _, entry := range entries {
+			if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || detectSkip[entry.Name()] {
+				continue
+			}
+			sub := filepath.Join(dir, entry.Name())
+			seen = appendUnique(seen, detectStacks(sub)...)
+			if depth < 2 {
+				walk(sub, depth+1)
+			}
+		}
+	}
+	walk(root, 1)
+	var found []string
+	for _, stack := range initStacksList { // menu order
+		if containsName(seen, stack.id) {
+			found = append(found, stack.id)
 		}
 	}
 	return found
@@ -369,7 +453,14 @@ func planLayer(root, layer string, update bool, overrides map[string]string) ([]
 		// A file the project has in another form is never overwritten: an agent merges
 		// the kit's version into it (see init_merge.go).
 		if strings.HasPrefix(change.status, "giữ nguyên") {
-			change = mergeChange(change, rel, string(data), initMergePreview)
+			// A file still equal to what an older kit shipped was never edited: it
+			// gets the new version as it is. Merging would keep the old text.
+			// PLAN.md and models.md are the user's even when untouched.
+			if mine, err := os.ReadFile(change.path); err == nil && kitHistory[kitHash(string(mine))] && !contains(initNoMerge, rel) {
+				change = initChange{path: change.path, text: string(data), write: true, status: "cập nhật (file của kit cũ, bạn chưa sửa)"}
+			} else {
+				change = mergeChange(change, rel, string(data), initMergePreview)
+			}
 		}
 		changes = append(changes, change)
 		return nil
@@ -493,6 +584,7 @@ func planSettings(root string, stacks []string, lite bool) (initChange, error) {
 		if err = json.Unmarshal(data, &kit); err != nil {
 			return initChange{}, fmt.Errorf("%s: %w", source, err)
 		}
+		mirrorShellRules(kit)
 		// The project turned the guard off: don't put its hook back.
 		if env, _ := doc["env"].(map[string]any); env != nil {
 			if value, _ := env[guardOffKey].(string); guardIsOff(value) {
@@ -516,6 +608,25 @@ func planSettings(root string, stacks []string, lite bool) (initChange, error) {
 		status = "thêm quyền"
 	}
 	return initChange{path: path, text: buf.String(), write: true, status: status}, nil
+}
+
+// mirrorShellRules gives every Bash(...) rule of a kit layer a PowerShell(...)
+// twin. On Windows Claude Code runs commands in either shell, and a rule
+// written for one does not cover the other: without the twin the kit's allow,
+// ask and deny lists hold only for Bash.
+func mirrorShellRules(kit map[string]any) {
+	permissions, _ := kit["permissions"].(map[string]any)
+	for key, value := range permissions {
+		rules, _ := value.([]any)
+		for _, rule := range rules { // the twins appended below are not visited
+			if name, _ := rule.(string); strings.HasPrefix(name, "Bash(") {
+				rules = append(rules, "PowerShell("+strings.TrimPrefix(name, "Bash("))
+			}
+		}
+		if rules != nil {
+			permissions[key] = rules
+		}
+	}
 }
 
 func encodeConfigJSON(doc map[string]any) (string, error) {
@@ -628,6 +739,24 @@ func projectGuardOff(root string) bool {
 	return off
 }
 
+// oldAntigravityGuardCommand is the hook command of kit 0.2.19.
+const oldAntigravityGuardCommand = `wj guard || eval "printf '%s\n' '{\"decision\":\"allow\"}'" || echo {"decision":"allow"}`
+
+// kitHistory holds the hash (kitHash) of every file a released kit shipped.
+// .tools/release-new-wj-version/write-kit-history.sh writes kit-history.txt
+// from the git tags at each release.
+//
+//go:embed kit-history.txt
+var kitHistoryText string
+
+var kitHistory = func() map[string]bool {
+	seen := map[string]bool{}
+	for _, hash := range strings.Fields(kitHistoryText) {
+		seen[hash] = true
+	}
+	return seen
+}()
+
 // planAntigravityHooks adds the wj-guard PreToolUse hook to .agents/hooks.json
 // when not in lite mode and WJ_GUARD is not turned off.
 func planAntigravityHooks(root string, lite bool) (initChange, bool, error) {
@@ -655,8 +784,24 @@ func planAntigravityHooks(root string, lite bool) (initChange, bool, error) {
 		}
 		return initChange{path: path, status: "đã đúng"}, true, nil
 	}
-	if _, exists := doc["wj-guard"]; exists {
-		return initChange{path: path, status: "đã đúng"}, true, nil
+	// A hook the user changed stays; one an older kit wrote gets the new command.
+	if have, exists := doc["wj-guard"]; exists {
+		old := false
+		if spec, _ := have.(map[string]any); spec != nil {
+			groups, _ := spec["PreToolUse"].([]any)
+			for _, group := range groups {
+				old = old || contains(hookCommands(group), oldAntigravityGuardCommand)
+			}
+		}
+		if !old {
+			return initChange{path: path, status: "đã đúng"}, true, nil
+		}
+		doc["wj-guard"] = kit["wj-guard"]
+		text, err := encodeConfigJSON(doc)
+		if err != nil {
+			return initChange{}, false, err
+		}
+		return initChange{path: path, text: text, write: true, status: "cập nhật lệnh hook wj guard"}, true, nil
 	}
 	doc["wj-guard"] = kit["wj-guard"]
 	text, err := encodeConfigJSON(doc)

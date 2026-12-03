@@ -77,13 +77,13 @@ the public install commands fetch the latest **published** binary, not local cha
 wj init                  ask which job this is (detected ones are suggested)
 wj init -type unity,web  choose directly
 wj init -dry-run         preview, write nothing
-wj init -update          project set up by an older kit: remove old kit files
+wj init -update          project that has the kit: ask nothing, keep its jobs, take the new kit
 wj init -remove          take the kit out: only what wj owns, your edits stay; removed
                          files go to the recycle bin. With -dry-run it only lists
 ```
 
 Run it anywhere inside a project; it works from the Git root. The kit targets Claude
-Code, Antigravity (App, CLI `agy`, and IDE) and Codex. It installs the shared agent rules and any job rules (`unity`, `web`, `go`,
+Code, Antigravity (App, CLI `agy`, and IDE) and Codex. It installs the shared agent rules and any job rules (`unity`, `web`, `go`, `dotnet`,
 `python`) into `AGENTS.md`, plus `CLAUDE.md`, `GEMINI.md`, `PLAN.md`, an empty
 `PLAN-ARCHIVE.md` table, the `/orca-orchestrator` and `/orca-dream` skills and
 `orca-worker` subagent in `.claude/` (for Claude Code), shared `.agents/skills/`
@@ -112,8 +112,10 @@ is refreshed, and shared rules are not added to an `AGENTS.md` that wj did not
 create. `.claude/settings.json`, `.agents/skills.json`, `.agents/hooks.json`, and `.gitignore` only gain entries, and a rule you
 already set is left as it is. A file that differs from the kit's is never overwritten:
 wj asks Claude Code (`claude -p`) to merge the kit's version into it, keeping every line
-you wrote, and backs the old file up (`-no-merge` skips this). `-update` also removes
-what older kits installed: the `.ps1` scripts and the `orca-stateless-worker` skill.
+you wrote, and backs the old file up (`-no-merge` skips this). A kit file you never edited (it equals a released kit's
+copy, see `kit-history.txt`) is replaced by the new one instead. `-update` asks nothing,
+keeps the project's jobs and level, and also removes what older kits installed: the
+`.ps1` scripts and the `orca-stateless-worker` skill.
 A project from a kit before 0.2.13 that still has `scripts/` or `docs/`: Claude Code moves
 them to `.tools/` and `.docs/` and fixes the paths (files a build or CI uses stay put).
 

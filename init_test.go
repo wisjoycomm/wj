@@ -581,3 +581,126 @@ func TestInitPreservesAntigravitySkillsAndHooks(t *testing.T) {
 		t.Error("files must not be written when .agents/hooks.json is broken")
 	}
 }
+
+func TestKitFitsMoreProjects(t *testing.T) {
+	// Every Bash rule gets a PowerShell twin, in the same list.
+	root := t.TempDir()
+	runInitIn(t, root, "-type", "dotnet")
+	settings := readText(t, filepath.Join(root, ".claude", "settings.json"))
+	var doc struct {
+		Permissions struct {
+			Allow, Ask, Deny []string
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal([]byte(settings), &doc); err != nil {
+		t.Fatal(err)
+	}
+	lists := map[string][]string{"allow": doc.Permissions.Allow, "ask": doc.Permissions.Ask, "deny": doc.Permissions.Deny}
+	for list, rules := range lists {
+		for _, rule := range rules {
+			twin := "PowerShell(" + strings.TrimPrefix(rule, "Bash(")
+			if strings.HasPrefix(rule, "Bash(") && !containsName(rules, twin) {
+				t.Errorf("%s: %s has no %s", list, rule, twin)
+			}
+		}
+	}
+	for list, want := range map[string]string{"ask": "PowerShell(git push *)", "deny": "PowerShell(git reset --hard *)",
+		"allow": "PowerShell(dotnet test *)"} {
+		if !containsName(lists[list], want) {
+			t.Errorf("%s lacks %s", list, want)
+		}
+	}
+	// A project with no job still gets the common lockfile and dependency rules.
+	plain := t.TempDir()
+	runInitIn(t, plain)
+	for _, want := range []string{"Read(**/node_modules/**)", "Read(**/Cargo.lock)", "Read(**/go.sum)"} {
+		if !strings.Contains(readText(t, filepath.Join(plain, ".claude", "settings.json")), want) {
+			t.Errorf("plain project lacks %s", want)
+		}
+	}
+	// A second run adds nothing, and -remove takes the Orca twins out again.
+	before := readText(t, filepath.Join(root, ".claude", "settings.json"))
+	runInitIn(t, root, "-type", "dotnet")
+	if after := readText(t, filepath.Join(root, ".claude", "settings.json")); after != before {
+		t.Error("second run changed settings.json")
+	}
+	runInitIn(t, root, "-remove")
+	if left := readText(t, filepath.Join(root, ".claude", "settings.json")); strings.Contains(left, "orca status") {
+		t.Errorf("-remove left an Orca rule:\n%s", left)
+	}
+}
+
+func TestDetectStacksLooksIntoSubfolders(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "apps", "web", "package.json"), "{}")
+	writeTestFile(t, filepath.Join(root, "Game", "ProjectSettings", "ProjectVersion.txt"), "x")
+	writeTestFile(t, filepath.Join(root, "Game", "Game.sln"), "x") // written by the Unity Editor
+	writeTestFile(t, filepath.Join(root, "server", "Api.sln"), "x")
+	writeTestFile(t, filepath.Join(root, "node_modules", "dep", "go.mod"), "x")
+	writeTestFile(t, filepath.Join(root, "a", "b", "c", "pyproject.toml"), "x") // too deep
+	if got := strings.Join(detectStacksDeep(root), ","); got != "unity,web,dotnet" {
+		t.Errorf("deep: got %q", got)
+	}
+	if got := detectStacks(root); len(got) != 0 {
+		t.Errorf("root only: got %v", got)
+	}
+	if got := strings.Join(detectStacks(filepath.Join(root, "Game")), ","); got != "unity" {
+		t.Errorf("Unity folder with a .sln: got %q", got)
+	}
+}
+
+func TestInitUpdateAsksNothingAndKeepsJobsAndLevel(t *testing.T) {
+	root := t.TempDir()
+	runInitIn(t, root, "-lite", "-type", "go")
+	writeTestFile(t, filepath.Join(root, "package.json"), "{}") // found, but not installed
+	output := runInitIn(t, root, "-update")
+	if strings.Contains(output, "Project này làm gì") {
+		t.Errorf("-update must not ask for the job:\n%s", output)
+	}
+	agents := readText(t, filepath.Join(root, "AGENTS.md"))
+	if !strings.Contains(agents, blockBegin("go")) || strings.Contains(agents, blockBegin("web")) || strings.Contains(agents, blockBegin("orca")) {
+		t.Errorf("-update must keep the jobs and the lite level:\n%s", output)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".claude", "skills", "orca-orchestrator")); err == nil {
+		t.Error("-update turned a lite project into a full one")
+	}
+	// Without -update, Enter keeps the installed jobs too.
+	if output = runInitIn(t, root); !strings.Contains(output, "Go  (đã cài)") || !strings.Contains(output, "(rule chung + go)") {
+		t.Errorf("a rerun must offer the installed jobs:\n%s", output)
+	}
+}
+
+func TestInitReplacesUneditedOldKitFilesAndOldHookCommand(t *testing.T) {
+	const oldKit = "an older kit's CLAUDE.md\n"
+	kitHistory[kitHash(oldKit)] = true
+	t.Cleanup(func() { delete(kitHistory, kitHash(oldKit)) })
+	root := t.TempDir()
+	claudeMD := filepath.Join(root, "CLAUDE.md")
+	hooks := filepath.Join(root, ".agents", "hooks.json")
+	writeTestFile(t, claudeMD, strings.ReplaceAll(oldKit, "\n", "\r\n"))
+	old, err := json.Marshal(oldAntigravityGuardCommand)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, hooks, `{"wj-guard":{"PreToolUse":[{"matcher":"x","hooks":[{"type":"command","command":`+string(old)+`}]}]}}`)
+	runInitIn(t, root, "-type", "go")
+	kit, err := kitFS.ReadFile(kitBase + "/CLAUDE.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readText(t, claudeMD); got != string(kit) {
+		t.Errorf("an unedited old kit file must become the new kit file, got:\n%s", got)
+	}
+	if backups, _ := filepath.Glob(claudeMD + ".bak-*"); len(backups) != 0 {
+		t.Error("replacing an unedited kit file needs no backup")
+	}
+	if got := readText(t, hooks); !strings.Contains(got, `"wj guard || exit 0"`) || strings.Contains(got, "eval") {
+		t.Errorf("the 0.2.19 hook command must be replaced:\n%s", got)
+	}
+	// A command the user wrote stays.
+	writeTestFile(t, hooks, `{"wj-guard":{"PreToolUse":[{"matcher":"x","hooks":[{"type":"command","command":"my guard"}]}]}}`)
+	runInitIn(t, root, "-type", "go")
+	if got := readText(t, hooks); !strings.Contains(got, "my guard") {
+		t.Errorf("the user's hook command must stay:\n%s", got)
+	}
+}

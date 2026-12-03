@@ -7,7 +7,7 @@ cd <project>
 wj init                    tự nhận job, hoặc hỏi
 wj init -type unity,web    chọn job
 wj init -dry-run           xem trước
-wj init -update            project cài bằng kit cũ: xoá file kit cũ (file khác bản kit luôn được gộp, xem dưới)
+wj init -update            project đã có kit: không hỏi gì, giữ job và mức cũ, lấy bản kit mới, xoá file kit cũ
 wj init -no-merge          không nhờ Claude Code gộp file đã có, không chuyển scripts/ docs/ cũ
 wj init -lite              chỉ phần không cần wj (xem "Hai mức" bên dưới)
 wj init -remove            gỡ kit: chỉ phần của wj (khối wj trong AGENTS.md, file giống bản kit,
@@ -15,7 +15,7 @@ wj init -remove            gỡ kit: chỉ phần của wj (khối wj trong AGEN
                            thùng rác. Thêm -dry-run để chỉ xem danh sách
 ```
 
-Job có sẵn: `unity`, `web`, `go`, `python`.
+Job có sẵn: `unity`, `web`, `go`, `python`, `dotnet`. `wj init` tự dò job ở gốc project và hai cấp thư mục con (monorepo, project nằm trong thư mục con), bỏ qua `node_modules`, `vendor`, `Library`, `bin`, `obj`...; thư mục Unity có file `.sln` không tính là `dotnet`. `wj doctor` vẫn chỉ dò ở gốc như trước (job thấy ở gốc mà chưa cài thì nó báo và thêm khi sửa); job nằm trong thư mục con thì chỉ `wj init` gợi ý.
 
 ### Hai mức: đủ và lite
 
@@ -33,7 +33,7 @@ Kit có hai lớp, cùng một nguồn (`kit/base` và `kit/orca`):
   một lượt Grep hay Read làm được.
 - Bài học ở bản lite: tự viết vào mục `## Lessons` của `AGENTS.md` (ngoài các khối `wj:begin`). Không có
   `/orca-dream` lọc giúp, nên giữ mục này ngắn.
-- Người không cài `wj`: mỗi bản release có `wj-kit-lite-<job>.zip` (`general`, `unity`, `web`, `go`, `python`), do
+- Người không cài `wj`: mỗi bản release có `wj-kit-lite-<job>.zip` (`general`, `unity`, `web`, `go`, `python`, `dotnet`), do
   chính `wj init -lite` sinh ra. Giải nén vào gốc project **mới**. Project đã có `AGENTS.md`, `.gitignore` hay
   `.claude/settings.json` thì đừng giải nén đè: gộp tay, vì zip không biết gộp như `wj init`.
 - Nâng từ lite lên đủ: cài `wj` rồi chạy `wj init`. Tool chỉ thêm phần còn thiếu.
@@ -49,9 +49,13 @@ Chạy lại nhiều lần được: file đã có không bị ghi đè, còn ru
 
 - `allow`: việc chạy không cần hỏi (git chỉ đọc, `git add`, `git commit`,
   subagent `orca-worker`, `orca status` và `orca orchestration worker-start` / `check` / `worker-list`, lệnh test của job). `git push` vẫn hỏi.
+  Mỗi rule `Bash(...)` của kit được `wj init` thêm một bản `PowerShell(...)` giống hệt, vì trên Windows Claude Code
+  chạy lệnh bằng cả hai shell và rule của shell này không áp cho shell kia.
 - `deny`: file Claude Code không được đọc. Luật "đừng đọc" trong `AGENTS.md` chỉ là lời nhắc; ở đây harness
-  chặn hẳn: `PLAN-ARCHIVE.md`, lockfile, `node_modules/`, `.venv/`, `.env`, và `Library/` `Temp/` `Logs/` của Unity
-  (tuỳ job), `go.sum` và `vendor/` của Go. Rule viết dạng `Read(**/node_modules/**)` nên đúng cả với thư mục
+  chặn hẳn. Mọi project, kể cả project không chọn job nào: `.env`, `node_modules/`, `.venv/`, `__pycache__/` và
+  lockfile của các ngôn ngữ phổ biến (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `go.sum`, `Cargo.lock`,
+  `composer.lock`, `Gemfile.lock`, `poetry.lock`, `uv.lock`...). Theo job: `PLAN-ARCHIVE.md`, `Library/` `Temp/`
+  `Logs/` của Unity, `vendor/` của Go, `obj/` và `bin/Debug` `bin/Release` của .NET. Rule viết dạng `Read(**/node_modules/**)` nên đúng cả với thư mục
   nằm sâu trong monorepo. Muốn mở lại một mục thì xoá dòng đó khỏi `deny`.
   Job `unity` còn cấm `Edit` file `*.unity` và `*.prefab` (scene, prefab chỉ sửa qua Unity MCP).
 - `ask`: hỏi bạn trước khi làm. Job `unity`: đọc `*.unity`, `*.prefab`, `*.asset`, `*.mat` (YAML lớn, chỉ đọc
@@ -69,10 +73,28 @@ Chạy lại nhiều lần được: file đã có không bị ghi đè, còn ru
 mọi bước (Grep `PLAN.md`, tự chạy lệnh Verify, tự ghi archive). Chỉ hook `wj guard` là harness gọi, và nó tự bỏ qua
 khi máy không có `wj`. `wj init` ghi phiên bản `wj` đã cài kit vào `.claude/wj-kit` (commit file này; bản
 lite không có file này) mỗi lần chạy, và in các mục của `CHANGELOG.md` mới hơn số cũ: kit đổi gì kể từ lần trước.
-Project cài bằng
-kit cũ: `wj init -update` xoá script `.ps1` và skill `orca-stateless-worker` cũ.
 
-**File đã có và khác bản kit không bao giờ bị ghi đè.** Mỗi lần `wj init` (có hay không `-update`, kể cả bản sửa của
+**Lên bản kit mới: `wj init -update`.** Chạy trong project đã có kit, sau khi `wj update`. Lệnh không hỏi gì: giữ
+đúng các job đang có trong `AGENTS.md` và giữ mức (project lite vẫn là lite), không thêm job mà nó dò thấy. Nó làm
+mọi thứ `wj init` làm, và xoá thêm file kit cũ không còn dùng (script `.ps1`, skill `orca-stateless-worker`). Xem
+trước bằng `wj init -update -dry-run`. Project chưa có kit thì `-update` hỏi job như `wj init` thường. `wj init`
+không có `-update` vẫn hỏi job; Enter giữ các job đã cài (ghi `(đã cài)` trong danh sách).
+Cuối `-update` (và trong `wj doctor`), lệnh kiểm skill của project theo rule 2 tầng: quá 25 skill cấp 1, hoặc một
+`SKILL.md` dài hơn 3000 byte mà chưa có `jobs/`. Chỉ báo, không tự sửa: bảo agent gom lại. Skill của kit (orca) bỏ qua.
+
+Mỗi file của kit trong project rơi vào một trong ba trường hợp:
+
+| File trong project | `wj init` làm gì |
+|---|---|
+| Giống bản kit mới | Không đụng. |
+| Giống hệt bản một kit cũ đã phát hành (bạn chưa sửa) | Thay bằng bản kit mới, không sao lưu, không hỏi agent. |
+| Khác mọi bản kit (bạn đã sửa) | Nhờ Claude Code gộp bản kit vào, bản cũ sao lưu `.bak-<giờ>` (đoạn dưới). |
+
+Tool biết "bản kit cũ" nhờ `kit-history.txt`: hash của mọi file kit trong mọi bản đã phát hành, do
+`.tools/release-new-wj-version/write-kit-history.sh` ghi lại mỗi lần release. Hook `wj-guard` trong
+`.agents/hooks.json` cũng vậy: lệnh của kit 0.2.19 được đổi sang lệnh mới, lệnh bạn tự sửa thì giữ.
+
+**File bạn đã sửa không bao giờ bị ghi đè.** Mỗi lần `wj init` (có hay không `-update`, kể cả bản sửa của
 `wj doctor`), tool nhờ Claude Code (`claude -p`, chạy ngoài project) gộp bản kit vào file của bạn: giữ mọi dòng bạn
 viết, thêm phần kit mới có, chỗ hai bên nói khác nhau thì giữ của bạn. Bản cũ sao lưu `.bak-<giờ>`. Bản gộp ngắn hơn
 hẳn file của bạn thì bị bỏ và file giữ nguyên. Kit đã gộp vào file nào ghi trong `.claude/wj-merged.json` (commit
@@ -98,8 +120,10 @@ Khối `wj:begin base` trong `AGENTS.md` (nguồn: `kit/base/AGENTS.md`) có ngo
   (`path:line`, lệnh đã chạy, URL).
 - **Reuse, don't repeat**: việc gì làm tới lần thứ hai, hoặc chắc sẽ lặp lại, kể cả việc chỉ một bước, thì agent
   viết thành script trong `.tools/` (không hỏi gì khi chạy, output ít, có `-h`), mỗi mảng việc lớn một thư mục
-  (vd `.tools/release-new-version/`), tên thư mục và tên script dài, nói rõ làm gì; và một skill ngắn
-  `.claude/skills/<việc>/SKILL.md` nói khi nào dùng, lệnh nào, đọc output ra sao. Trước khi làm, nó tìm script và
+  (vd `.tools/release-new-version/`), tên thư mục và tên script dài, nói rõ làm gì; và skill theo
+  hai tầng: mỗi mảng việc một skill cấp 1 `.claude/skills/<mảng>/SKILL.md` (nạp mỗi phiên, chỉ có mô tả một dòng
+  và mục lục: mỗi việc một dòng), còn từng việc nằm ở `.claude/skills/<mảng>/jobs/<việc>.md` (khi nào dùng, lệnh
+  nào, đọc output ra sao; không đặt tên `SKILL.md` nên chỉ đọc khi cần). Chỉ thêm skill cấp 1 khi có mảng mới. Trước khi làm, nó tìm script và
   skill đã có để sửa, không viết bản thứ hai. Báo cáo cuối nêu script và skill đã thêm hay sửa. Script dùng được
   cho mọi agent đọc `AGENTS.md`; skill chỉ Claude Code đọc.
 
@@ -127,8 +151,10 @@ Không bị chặn: đọc một khoảng (`offset` + `limit`, hoặc `StartLine
   `hooks` trong `.claude/settings.json` cũng như `wj-guard` trong `.agents/hooks.json` mà `wj init` hay `wj doctor` không thêm lại. Các phần khác của kit (file cấm đọc, giới hạn output) vẫn giữ.
 - Guard không bao giờ làm hỏng phiên: JSON lạ, file không đọc được, lệnh shell phức tạp (here-document, `cd` rồi mới
   đọc) đều được cho qua. Nó chặn trường hợp rõ ràng, không cố đoán.
-- Lệnh của hook ở Claude Code là `command -v wj >/dev/null 2>&1 && wj guard || true`; ở Antigravity là `wj guard || eval "printf '%s\n' '{\"decision\":\"allow\"}'" || echo {"decision":"allow"}`: máy chưa có `wj`, hoặc `wj` bản cũ chưa
-  có lệnh `guard`, thì hook im lặng cho qua (và luôn trả `{"decision":"allow"}` cho Antigravity trên cả Unix lẫn Windows). Muốn có guard thì `wj update`.
+- Lệnh của hook ở Claude Code là `command -v wj >/dev/null 2>&1 && wj guard || true`; ở Antigravity là `wj guard || exit 0` (Antigravity chạy nó bằng `cmd /c` trên Windows, `sh -c` trên Unix; mới thử trên Windows): máy chưa có `wj`, hoặc `wj` bản cũ chưa
+  có lệnh `guard`, thì hook im lặng cho qua. Antigravity coi output rỗng với mã thoát 0 là cho qua, còn mã thoát khác 0 là chặn lượt đó. Muốn có guard thì `wj update`.
+- Đã thử thật (`agy` CLI trên Windows, 2026-12-01): `read_file` cả file 662 dòng bị chặn với đúng lý do; đọc có
+  `StartLine`/`EndLine` thì qua; hook `wj-missing guard || exit 0` cho qua, hook không có `|| exit 0` thì chặn mọi lượt.
 - Đã thử thật (Claude Code 2.1.322 trên Windows, 2026-11-12): Read cả file 900 dòng, `cat` file đó và `cat .env`
   đều bị chặn, model nhận đúng lý do; khi lệnh trong hook không tồn tại thì Read chạy bình thường, không có lỗi hook.
 

@@ -254,7 +254,7 @@ const helpInit = `SETUP BAN ĐẦU CHO MỘT PROJECT
   wj init                     hỏi loại job (tự phát hiện sẵn), cài rule + skill Orca
   wj init -type unity         chọn sẵn; nhiều loại thì: -type unity,web
   wj init -dry-run            xem trước, không ghi gì
-  wj init -update             project cài bằng kit cũ: bỏ script .ps1 và skill worker cũ
+  wj init -update             project đã có kit: không hỏi gì, giữ job và mức cũ, lấy bản kit mới, bỏ file kit cũ
   wj init -no-merge           không nhờ Claude Code gộp file đã có, không chuyển scripts/ docs/ cũ
   wj init -lite               chỉ phần không cần wj: rule, quyền, file cấm đọc (không skill Orca, không hook).
                               Người không cài wj lấy đúng phần này từ wj-kit-lite-<job>.zip trong release
@@ -262,7 +262,7 @@ const helpInit = `SETUP BAN ĐẦU CHO MỘT PROJECT
                               File bạn đã sửa và phần bạn tự viết giữ nguyên; file gỡ vào thùng rác.
                               Thêm -dry-run để chỉ xem danh sách
 
-Loại job: unity, web, go, python. Luôn có rule chung cho mọi agent.
+Loại job: unity, web, go, python, dotnet. Luôn có rule chung cho mọi agent.
 
 Tool cài (cho Claude Code và Antigravity):
   AGENTS.md              rule chung + rule theo job
