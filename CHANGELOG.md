@@ -14,6 +14,10 @@ newer than the kit a project was set up with.
 - `/orca-orchestrator` without Orca is shorter to follow: a task for the agent you are in uses its own subagent
   tool, every other task runs as a `claude -p`, `codex exec` or `agy -p` worker. `agy:<full model id>` tasks now
   run on Antigravity too, as an `agy -p` worker.
+- Skills are two tiers: one thin top-level `SKILL.md` per area of work (the only part loaded every session) and
+  each job in `jobs/<job>.md`, read only when needed. `AGENTS.md` says so; `wj init -update` and `wj doctor`
+  now report a project with more than 25 top-level skills, or a `SKILL.md` over 3000 bytes without `jobs/`.
+  They only report: ask an agent to regroup. The kit's own `orca-*` skills are left out.
 - The kit fits more projects. Run `wj init -update` in a project to get these:
   - Every `Bash(...)` permission rule gets a `PowerShell(...)` twin. Before, the kit's rules for `git push` (ask),
     `git reset --hard` and `git clean` (deny) were written for Bash only.

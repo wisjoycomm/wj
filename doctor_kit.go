@@ -213,6 +213,14 @@ func checkFixedContext(env doctorEnv) []doctorFinding {
 				"cho skill chỉ gọi bằng /tên",
 		})
 	}
+	if problems := skillTierProblems(root); len(problems) > 0 {
+		findings = append(findings, doctorFinding{
+			Key:    "context:skill-tiers",
+			Title:  fmt.Sprintf("Skill của project chưa theo rule 2 tầng: %s", root),
+			Detail: strings.Join(problems, "\n"),
+			Fix:    "bảo agent gom skill theo mảng việc: một SKILL.md cấp 1 mỏng làm mục lục, từng việc ở jobs/<việc>.md (xem AGENTS.md, mục Reuse, don't repeat)",
+		})
+	}
 	return findings
 }
 
@@ -277,4 +285,49 @@ func checkKit(env doctorEnv) []doctorFinding {
 			return applyInit(root, stacks, changes, false, lite, out)
 		},
 	}}
+}
+
+// Top-level skills load their one-line description every session; a long body
+// without jobs/ is read whole every time the skill runs.
+const (
+	maxTopSkills    = 25   // AGENTS.md: keep top-level skills few, group by area
+	maxFlatSkillLen = 3000 // bytes of SKILL.md before its jobs belong in jobs/
+)
+
+// skillTierProblems says where the project's skills break the two-tier rule
+// (AGENTS.md "Reuse, don't repeat"). The kit's own skills are left out: wj owns them.
+func skillTierProblems(root string) []string {
+	owned := map[string]bool{}
+	for _, rel := range orcaSkillFiles {
+		owned[filepath.ToSlash(rel)] = true
+	}
+	files, _ := filepath.Glob(filepath.Join(root, ".claude", "skills", "*", "SKILL.md"))
+	var problems []string
+	if len(files) > maxTopSkills {
+		problems = append(problems, fmt.Sprintf("%d skill cấp 1 (nên <= %d): gom theo mảng việc, mỗi mảng một skill, từng việc vào jobs/", len(files), maxTopSkills))
+	}
+	for _, file := range files {
+		rel, _ := filepath.Rel(root, file)
+		rel = filepath.ToSlash(rel)
+		info, err := os.Stat(file)
+		if err != nil || owned[rel] || info.Size() <= maxFlatSkillLen || isDir(filepath.Join(filepath.Dir(file), "jobs")) {
+			continue
+		}
+		problems = append(problems, fmt.Sprintf("%s dài %d byte và chưa có jobs/: đẩy từng việc sang jobs/<việc>.md, SKILL.md chỉ giữ mục lục", rel, info.Size()))
+	}
+	return problems
+}
+
+// printSkillTierCheck is the end of wj init -update: the skills it does not
+// own are the project's, so it only reports and leaves the grouping to an agent.
+func printSkillTierCheck(out io.Writer, root string) {
+	problems := skillTierProblems(root)
+	if len(problems) == 0 {
+		return
+	}
+	fmt.Fprintln(out, "\nSkill của project chưa theo rule 2 tầng (AGENTS.md, mục Reuse, don't repeat):")
+	for _, p := range problems {
+		fmt.Fprintln(out, "  - "+p)
+	}
+	fmt.Fprintln(out, "Bảo agent gom lại; wj không tự sửa skill của project.")
 }

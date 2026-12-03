@@ -168,6 +168,9 @@ func runInit(args []string, input io.Reader, out io.Writer) error {
 	}
 	if !*dry {
 		printProjectMap(out, root)
+		if *update {
+			printSkillTierCheck(out, root)
+		}
 		if news := changesSince(changelogText, strings.TrimSpace(string(oldKit)), strings.TrimSpace(buildVersion)); news != "" {
 			fmt.Fprintf(out, "\nKit đổi gì từ wj %s (CHANGELOG.md):\n%s\n", strings.TrimSpace(string(oldKit)), news)
 		}

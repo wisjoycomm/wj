@@ -79,6 +79,8 @@ lite không có file này) mỗi lần chạy, và in các mục của `CHANGELO
 mọi thứ `wj init` làm, và xoá thêm file kit cũ không còn dùng (script `.ps1`, skill `orca-stateless-worker`). Xem
 trước bằng `wj init -update -dry-run`. Project chưa có kit thì `-update` hỏi job như `wj init` thường. `wj init`
 không có `-update` vẫn hỏi job; Enter giữ các job đã cài (ghi `(đã cài)` trong danh sách).
+Cuối `-update` (và trong `wj doctor`), lệnh kiểm skill của project theo rule 2 tầng: quá 25 skill cấp 1, hoặc một
+`SKILL.md` dài hơn 3000 byte mà chưa có `jobs/`. Chỉ báo, không tự sửa: bảo agent gom lại. Skill của kit (orca) bỏ qua.
 
 Mỗi file của kit trong project rơi vào một trong ba trường hợp:
 
@@ -118,8 +120,10 @@ Khối `wj:begin base` trong `AGENTS.md` (nguồn: `kit/base/AGENTS.md`) có ngo
   (`path:line`, lệnh đã chạy, URL).
 - **Reuse, don't repeat**: việc gì làm tới lần thứ hai, hoặc chắc sẽ lặp lại, kể cả việc chỉ một bước, thì agent
   viết thành script trong `.tools/` (không hỏi gì khi chạy, output ít, có `-h`), mỗi mảng việc lớn một thư mục
-  (vd `.tools/release-new-version/`), tên thư mục và tên script dài, nói rõ làm gì; và một skill ngắn
-  `.claude/skills/<việc>/SKILL.md` nói khi nào dùng, lệnh nào, đọc output ra sao. Trước khi làm, nó tìm script và
+  (vd `.tools/release-new-version/`), tên thư mục và tên script dài, nói rõ làm gì; và skill theo
+  hai tầng: mỗi mảng việc một skill cấp 1 `.claude/skills/<mảng>/SKILL.md` (nạp mỗi phiên, chỉ có mô tả một dòng
+  và mục lục: mỗi việc một dòng), còn từng việc nằm ở `.claude/skills/<mảng>/jobs/<việc>.md` (khi nào dùng, lệnh
+  nào, đọc output ra sao; không đặt tên `SKILL.md` nên chỉ đọc khi cần). Chỉ thêm skill cấp 1 khi có mảng mới. Trước khi làm, nó tìm script và
   skill đã có để sửa, không viết bản thứ hai. Báo cáo cuối nêu script và skill đã thêm hay sửa. Script dùng được
   cho mọi agent đọc `AGENTS.md`; skill chỉ Claude Code đọc.
 

@@ -81,9 +81,9 @@ func TestDoctorMeasuresFixedContext(t *testing.T) {
 	writeTestFile(t, filepath.Join(home, ".claude", "CLAUDE.md"), strings.Repeat("u", 800))
 	writeTestFile(t, filepath.Join(root, ".claude", "memory", "MEMORY.md"), strings.Repeat("m", 400))
 	writeTestFile(t, filepath.Join(root, ".claude", "skills", "deploy", "SKILL.md"),
-		"---\nname: deploy\ndescription: >\n  "+strings.Repeat("d", 396)+"\n---\nbody is not counted "+strings.Repeat("b", 9000))
+		"---\nname: deploy\ndescription: >\n  "+strings.Repeat("d", 396)+"\n---\nbody is not counted "+strings.Repeat("b", 900))
 	writeTestFile(t, filepath.Join(root, ".claude", "skills", "manual", "SKILL.md"),
-		"---\nname: manual\ndescription: "+strings.Repeat("h", 4000)+"\ndisable-model-invocation: true\n---\n")
+		"---\nname: manual\ndescription: "+strings.Repeat("h", 2000)+"\ndisable-model-invocation: true\n---\n")
 	writeTestFile(t, filepath.Join(root, ".claude", "agents", "worker.md"), "---\nname: worker\ndescription: "+strings.Repeat("w", 194)+"\n---\n")
 
 	ctx := readFixedContext(root, home)
@@ -196,5 +196,19 @@ func TestDoctorMeasuresAndFixesAntigravityKit(t *testing.T) {
 	}
 	if f := checkKit(env); len(f) != 0 {
 		t.Fatalf("still reported after fix: %s", f[0].Detail)
+	}
+}
+
+func TestSkillTierProblems(t *testing.T) {
+	root := t.TempDir()
+	skills := filepath.Join(root, ".claude", "skills")
+	writeTestFile(t, filepath.Join(skills, "short", "SKILL.md"), "x")
+	writeTestFile(t, filepath.Join(skills, "long", "SKILL.md"), strings.Repeat("x", maxFlatSkillLen+1))
+	writeTestFile(t, filepath.Join(skills, "tiered", "SKILL.md"), strings.Repeat("x", maxFlatSkillLen+1))
+	writeTestFile(t, filepath.Join(skills, "tiered", "jobs", "a.md"), "x")
+	writeTestFile(t, filepath.Join(skills, "orca-dream", "SKILL.md"), strings.Repeat("x", maxFlatSkillLen+1))
+	got := skillTierProblems(root)
+	if len(got) != 1 || !strings.Contains(got[0], "long/SKILL.md") {
+		t.Fatalf("want only long/SKILL.md flagged, got %v", got)
 	}
 }
