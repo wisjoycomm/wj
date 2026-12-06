@@ -138,7 +138,7 @@ For finished tasks, Grep PLAN-ARCHIVE.md for the ID with `head_limit` 5 instead 
     `prompt`: that task's PLAN.md row, the whole line, nothing else. `subagent_type` `orca-worker`, with `model` set
     to `haiku`/`sonnet`/`opus`/`fable` when named. Any other model id: `subagent_type` `orca-worker-<slug>`
     (lowercase id, each run of non-`[a-z0-9]` turned into `-`) and no `model`; if
-    `.claude/agents/<that name>.md` is missing, don't start the task and tell me to run `wj plan worker`.
+    `.claude/agents/<that name>.md` is missing, don't start the task and tell me to run `node .tools/plan/plan-worker.mjs <model id>`.
   - **You are Antigravity, task `agy`, `agy:pro`, `agy:flash` or `agy:flash_lite`**: one `invoke_subagent` call
     with `TypeName` `self`, `Workspace` `share` (`inherit` in Unity mode), `Role` `<ID> Worker`, `Model` the name
     after the colon, or `inherit` for plain `agy`. `invoke_subagent` takes no other model: any other

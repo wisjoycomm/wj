@@ -53,7 +53,7 @@ delegate one read-only subagent (`Explore` in Claude Code, `research` in Antigra
 ## 3. Pick the smallest fix that stops it
 In this order. A fix the harness enforces beats a sentence a model has to remember.
 
-1. **Permission** in `.claude/settings.json` (`wj guard` enforces its `deny` rules for both Claude Code and Antigravity): `allow` a safe command that keeps being prompted or denied; `deny`
+1. **Permission** in `.claude/settings.json` (the guard hook `.tools/guard/guard.mjs` enforces its `deny` rules for both Claude Code and Antigravity): `allow` a safe command that keeps being prompted or denied; `deny`
    reads of a path that keeps getting opened by mistake. Never allow a command that deletes, pushes or publishes.
 2. **The check itself**: a task's Verify command in PLAN.md, a test script, or missing setup (for example a file
    that every new worktree lacks belongs in `.worktreeinclude`).

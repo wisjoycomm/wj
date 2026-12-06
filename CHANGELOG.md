@@ -3,6 +3,13 @@
 What changed for your projects and for you, newest first, a few lines per version. `wj init` shows the entries
 newer than the kit a project was set up with.
 
+## 0.2.21
+- `wj init` and `wj init -update` install the guard and the plan worker as Node scripts in `.tools/guard/guard.mjs`
+  and `.tools/plan/plan-worker.mjs`. A machine without `wj` can run them with `node`.
+- The hooks call `guard.mjs` and let every call through when `node` is missing. Old `wj guard` hooks are migrated.
+- Test files are not installed into a project.
+- `AGENTS.md` has a new rule: write no code comments in new or changed code.
+
 ## 0.2.20
 - The Antigravity `wj guard` hook in `.agents/hooks.json` is now the short `wj guard || exit 0`; a machine
   without `wj` still lets every call through (tested with `agy` on Windows). `wj init` replaces the 0.2.19
