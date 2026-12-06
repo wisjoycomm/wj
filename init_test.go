@@ -67,7 +67,7 @@ func TestInitFreshProjectInstallsKitAndChosenRules(t *testing.T) {
 	}
 	settings := readText(t, filepath.Join(root, ".claude", "settings.json"))
 	for _, want := range []string{"Agent(orca-worker)", "Read(/PLAN-ARCHIVE.md)", "Read(/Library/**)",
-		"CLAUDE_CODE_GLOB_NO_IGNORE", `"baseRef": "head"`, "BASH_MAX_OUTPUT_LENGTH", "&& wj guard || true"} {
+		"CLAUDE_CODE_GLOB_NO_IGNORE", `"baseRef": "head"`, "BASH_MAX_OUTPUT_LENGTH", "&& node .tools/guard/guard.mjs || true"} {
 		if !strings.Contains(settings, want) {
 			t.Errorf("settings.json lacks %q", want)
 		}
@@ -234,7 +234,7 @@ func TestInitLiteNeedsNoWj(t *testing.T) {
 	runInitIn(t, root, "-type", "web")
 	settings = readText(t, filepath.Join(root, ".claude", "settings.json"))
 	agents = readText(t, filepath.Join(root, "AGENTS.md"))
-	if !strings.Contains(settings, "wj guard") || !strings.Contains(settings, "Agent(orca-worker)") || !strings.Contains(agents, "## Orca: plan and parallel workers") {
+	if !strings.Contains(settings, "node .tools/guard/guard.mjs") || !strings.Contains(settings, "Agent(orca-worker)") || !strings.Contains(agents, "## Orca: plan and parallel workers") {
 		t.Error("a full run after a lite one must add the Orca layer")
 	}
 	if _, err := os.Stat(filepath.Join(root, ".claude", "agents", "orca-worker.md")); err != nil {
@@ -265,7 +265,7 @@ func TestInitAddsGuardHookNextToUserHooks(t *testing.T) {
 			t.Errorf("user hook %q lost:\n%s", want, settings)
 		}
 	}
-	if strings.Count(settings, "wj guard") != 1 {
+	if strings.Count(settings, "node .tools/guard/guard.mjs") != 1 {
 		t.Errorf("guard hook must be there once:\n%s", settings)
 	}
 	if !strings.Contains(output, "đã đúng") {
@@ -555,7 +555,7 @@ func TestInitPreservesAntigravitySkillsAndHooks(t *testing.T) {
 		}
 	}
 	hooks := readText(t, hooksPath)
-	for _, want := range []string{`"my-lint"`, `"wj-guard"`, `"wj guard`} {
+	for _, want := range []string{`"my-lint"`, `"wj-guard"`, `"node .tools/guard/guard.mjs`} {
 		if !strings.Contains(hooks, want) {
 			t.Errorf("hooks.json lacks %q:\n%s", want, hooks)
 		}
@@ -678,7 +678,7 @@ func TestInitReplacesUneditedOldKitFilesAndOldHookCommand(t *testing.T) {
 	claudeMD := filepath.Join(root, "CLAUDE.md")
 	hooks := filepath.Join(root, ".agents", "hooks.json")
 	writeTestFile(t, claudeMD, strings.ReplaceAll(oldKit, "\n", "\r\n"))
-	old, err := json.Marshal(oldAntigravityGuardCommand)
+	old, err := json.Marshal(oldGuardCommands[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -694,7 +694,7 @@ func TestInitReplacesUneditedOldKitFilesAndOldHookCommand(t *testing.T) {
 	if backups, _ := filepath.Glob(claudeMD + ".bak-*"); len(backups) != 0 {
 		t.Error("replacing an unedited kit file needs no backup")
 	}
-	if got := readText(t, hooks); !strings.Contains(got, `"wj guard || exit 0"`) || strings.Contains(got, "eval") {
+	if got := readText(t, hooks); !strings.Contains(got, `"node .tools/guard/guard.mjs || exit 0"`) || strings.Contains(got, "wj guard") {
 		t.Errorf("the 0.2.19 hook command must be replaced:\n%s", got)
 	}
 	// A command the user wrote stays.
@@ -702,5 +702,46 @@ func TestInitReplacesUneditedOldKitFilesAndOldHookCommand(t *testing.T) {
 	runInitIn(t, root, "-type", "go")
 	if got := readText(t, hooks); !strings.Contains(got, "my guard") {
 		t.Errorf("the user's hook command must stay:\n%s", got)
+	}
+}
+
+func TestInitInstallsToolsWithoutTests(t *testing.T) {
+	root := t.TempDir()
+	runInitIn(t, root, "-type", "go")
+	for _, rel := range []string{".tools/guard/guard.mjs", ".tools/plan/plan-worker.mjs"} {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("%s missing: %v", rel, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, ".tools", "guard", "guard.test.mjs")); err == nil {
+		t.Error("guard.test.mjs must not be installed")
+	}
+	lite := t.TempDir()
+	runInitIn(t, lite, "-type", "go", "-lite")
+	if _, err := os.Stat(filepath.Join(lite, ".tools")); err == nil {
+		t.Error("a lite run must not install .tools")
+	}
+}
+
+func TestInitUpdateMigratesOldWjGuardHooks(t *testing.T) {
+	root := t.TempDir()
+	runInitIn(t, root, "-type", "go")
+	settingsPath := filepath.Join(root, ".claude", "settings.json")
+	hooksPath := filepath.Join(root, ".agents", "hooks.json")
+	writeTestFile(t, settingsPath, `{"hooks":{"PreToolUse":[
+		{"matcher":"Read|Bash|PowerShell","hooks":[{"type":"command","command":"command -v wj >/dev/null 2>&1 && wj guard || true"}]},
+		{"matcher":"Bash","hooks":[{"type":"command","command":"my-check"}]}]}}`)
+	writeTestFile(t, hooksPath, `{"wj-guard":{"PreToolUse":[{"matcher":"x","hooks":[{"type":"command","command":"wj guard || exit 0"}]}]}}`)
+	runInitIn(t, root, "-update")
+	settings := readText(t, settingsPath)
+	if strings.Contains(settings, "wj guard") || strings.Count(settings, "node .tools/guard/guard.mjs") != 1 || !strings.Contains(settings, "my-check") {
+		t.Errorf("the old Claude Code guard hook must become the script hook, once:\n%s", settings)
+	}
+	hooks := readText(t, hooksPath)
+	if strings.Contains(hooks, "wj guard") || !strings.Contains(hooks, "node .tools/guard/guard.mjs || exit 0") {
+		t.Errorf("the old Antigravity guard hook must become the script hook:\n%s", hooks)
+	}
+	if output := runInitIn(t, root, "-update"); strings.Contains(output, "cập nhật hook guard") {
+		t.Errorf("a second -update must not touch the hooks again:\n%s", output)
 	}
 }

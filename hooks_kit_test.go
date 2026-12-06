@@ -42,7 +42,7 @@ func TestAntigravityHookCommand(t *testing.T) {
 	var found bool
 	for _, entry := range cfg.WjGuard.PreToolUse {
 		for _, hook := range entry.Hooks {
-			if strings.Contains(hook.Command, "wj guard") {
+			if strings.Contains(hook.Command, "node .tools/guard/guard.mjs") {
 				found = true
 				if !strings.Contains(hook.Command, "|| exit 0") {
 					t.Fatalf("wj-guard command %q does not fall back to exit 0", hook.Command)

@@ -54,7 +54,7 @@ func TestDoctorKitFindsWhatInitWouldAdd(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings := readText(t, path)
-	for _, want := range []string{"wj guard", "Read(**/go.sum)", "Bash(mine)"} {
+	for _, want := range []string{"node .tools/guard/guard.mjs", "Read(**/go.sum)", "Bash(mine)"} {
 		if !strings.Contains(settings, want) {
 			t.Errorf("after the fix settings lack %q:\n%s", want, settings)
 		}
