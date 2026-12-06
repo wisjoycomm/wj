@@ -436,7 +436,8 @@ func planLayer(root, layer string, update bool, overrides map[string]string) ([]
 		// settings.local.json is read by planLocalMemory into .claude/, never copied.
 		// .agents/skills.json and .agents/hooks.json are merged by dedicated planners.
 		if rel == "AGENTS.md" || rel == "rules.md" || rel == ".claude/settings.json" ||
-			rel == antigravitySkillsRel || rel == antigravityHooksRel || rel == strayLocalSettings {
+			rel == antigravitySkillsRel || rel == antigravityHooksRel || rel == strayLocalSettings ||
+			strings.HasSuffix(rel, ".test.mjs") {
 			return nil
 		}
 		if source, ok := overrides[rel]; ok {
@@ -585,6 +586,11 @@ func planSettings(root string, stacks []string, lite bool) (initChange, error) {
 			return initChange{}, fmt.Errorf("%s: %w", source, err)
 		}
 		mirrorShellRules(kit)
+		if kitHooks, _ := kit["hooks"].(map[string]any); kitHooks != nil {
+			if have, _ := doc["hooks"].(map[string]any); have != nil {
+				added = replaceOldGuardHooks(have, kitHooks) || added
+			}
+		}
 		// The project turned the guard off: don't put its hook back.
 		if env, _ := doc["env"].(map[string]any); env != nil {
 			if value, _ := env[guardOffKey].(string); guardIsOff(value) {
@@ -739,8 +745,72 @@ func projectGuardOff(root string) bool {
 	return off
 }
 
-// oldAntigravityGuardCommand is the hook command of kit 0.2.19.
-const oldAntigravityGuardCommand = `wj guard || eval "printf '%s\n' '{\"decision\":\"allow\"}'" || echo {"decision":"allow"}`
+var oldGuardCommands = []string{
+	`wj guard || eval "printf '%s\n' '{\"decision\":\"allow\"}'" || echo {"decision":"allow"}`,
+	"wj guard || exit 0",
+	"command -v wj >/dev/null 2>&1 && wj guard || true",
+}
+
+func isOldGuardCommand(command string) bool {
+	return contains(oldGuardCommands, command)
+}
+
+func replaceOldGuardHooks(have, kitHooks map[string]any) bool {
+	replaced := false
+	for event, value := range kitHooks {
+		var command string
+		entries, _ := value.([]any)
+		for _, entry := range entries {
+			if commands := hookCommands(entry); len(commands) > 0 && command == "" {
+				command = commands[0]
+			}
+		}
+		current, _ := have[event].([]any)
+		if command == "" {
+			continue
+		}
+		present := false
+		changed := false
+		for _, entry := range current {
+			present = present || contains(hookCommands(entry), command)
+		}
+		for _, entry := range current {
+			group, _ := entry.(map[string]any)
+			hooks, _ := group["hooks"].([]any)
+			var kept []any
+			for _, hook := range hooks {
+				fields, _ := hook.(map[string]any)
+				old, _ := fields["command"].(string)
+				if fields == nil || !isOldGuardCommand(old) {
+					kept = append(kept, hook)
+					continue
+				}
+				changed = true
+				if !present {
+					fields["command"] = command
+					present = true
+					kept = append(kept, hook)
+				}
+			}
+			if group != nil && hooks != nil {
+				group["hooks"] = kept
+			}
+		}
+		if changed {
+			replaced = true
+			var groups []any
+			for _, entry := range current {
+				group, _ := entry.(map[string]any)
+				if hooks, isList := group["hooks"].([]any); group != nil && isList && len(hooks) == 0 {
+					continue
+				}
+				groups = append(groups, entry)
+			}
+			have[event] = groups
+		}
+	}
+	return replaced
+}
 
 // kitHistory holds the hash (kitHash) of every file a released kit shipped.
 // .tools/release-new-wj-version/write-kit-history.sh writes kit-history.txt
@@ -790,7 +860,9 @@ func planAntigravityHooks(root string, lite bool) (initChange, bool, error) {
 		if spec, _ := have.(map[string]any); spec != nil {
 			groups, _ := spec["PreToolUse"].([]any)
 			for _, group := range groups {
-				old = old || contains(hookCommands(group), oldAntigravityGuardCommand)
+				for _, command := range hookCommands(group) {
+					old = old || isOldGuardCommand(command)
+				}
 			}
 		}
 		if !old {
@@ -801,7 +873,7 @@ func planAntigravityHooks(root string, lite bool) (initChange, bool, error) {
 		if err != nil {
 			return initChange{}, false, err
 		}
-		return initChange{path: path, text: text, write: true, status: "cập nhật lệnh hook wj guard"}, true, nil
+		return initChange{path: path, text: text, write: true, status: "cập nhật hook guard sang .tools/guard/guard.mjs"}, true, nil
 	}
 	doc["wj-guard"] = kit["wj-guard"]
 	text, err := encodeConfigJSON(doc)
@@ -810,7 +882,7 @@ func planAntigravityHooks(root string, lite bool) (initChange, bool, error) {
 	}
 	status := "tạo"
 	if hasFile {
-		status = "thêm hook wj guard"
+		status = "thêm hook guard"
 	}
 	return initChange{path: path, text: text, write: true, status: status}, true, nil
 }
@@ -1064,7 +1136,7 @@ func applyInit(root string, stacks []string, changes []initChange, dry, lite boo
 		fmt.Fprintf(out, "  %-62s %s\n", filepath.ToSlash(rel), change.status)
 	}
 	if lite {
-		fmt.Fprintln(out, "\nBản lite: chạy được trên máy không có wj. Không có skill Orca, worker và hook wj guard;")
+		fmt.Fprintln(out, "\nBản lite: chạy được trên máy không có wj. Không có skill Orca, worker, .tools và hook guard;")
 		fmt.Fprintln(out, "muốn thêm thì chạy lại wj init (không -lite). Mở lại Claude Code / Antigravity để nhận settings và skills mới.")
 		return nil
 	}

@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "wj guard || exit 0"
+            "command": "node .tools/guard/guard.mjs || exit 0"
           }
         ]
       }
