@@ -18,6 +18,10 @@ Rules for every coding agent in this repo. Claude Code has extra notes in CLAUDE
 - Change existing files with small targeted edits or patches, never by rewriting the whole file. Create whole files only when they are new.
 - Keep each edited snippet as small as possible while still unique in the file.
 
+## Code comments
+- Write no code comments in new or changed code. Names carry the meaning: pick clear names for functions, types and variables instead of explaining them in a comment.
+- Leave existing comments alone unless the task is about them.
+
 ## Files you create
 - Temp and scratch files (logs, test output, one-off scripts, downloads) go in `.tmp/<task or topic>/` at the repo root, which is gitignored: one folder per task, so it can be found and removed as a whole. Never use another folder (`.temp/`, `tmp/`), the repo root or a place next to source files.
 - Before you report a task done, delete its folder in `.tmp/`. Keep only what the next step needs, and name it in your report.
