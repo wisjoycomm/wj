@@ -20,6 +20,7 @@ CHỦ ĐỀ HƯỚNG DẪN
   help proxy     đo token bằng mitmproxy (cho app khác Claude/Codex)
   help apps      cài / cập nhật ứng dụng
   help tools     bộ công cụ dòng lệnh, quản lý cửa sổ
+  help net       chẩn đoán & tối ưu độ ổn định mạng Windows (DNS, Wi-Fi, jitter, khôi phục)
   help init      setup ban đầu cho một project (rule chung, rule theo job, skill Orca)
   help check     xem các agent có khớp cấu hình không
   help doctor | plan | verify | digest | map | guard | trash    từng lệnh của project
@@ -28,6 +29,8 @@ CHỦ ĐỀ HƯỚNG DẪN
 CÀI MÁY VÀ KẾT NỐI
   wj apps list                   xem app nào đã cài
   wj apps install claude,codex   cài app còn thiếu
+  wj net diagnose                chẩn đoán mạng Windows (chỉ đọc: DNS, ping/jitter, Wi-Fi)
+  wj net optimize                tối ưu độ ổn định mạng Windows (tự sao lưu, khôi phục bằng wj net revert)
   wj configure claude            kết nối Claude Code
   wj configure codex             kết nối Codex
   wj -use-profile adnx -run      đổi sang kết nối "adnx" và mở Claude
@@ -165,12 +168,13 @@ const helpTools = `BỘ CÔNG CỤ DÒNG LỆNH & QUẢN LÝ CỬA SỔ
   wj tools install cli                       mở danh sách tick chọn riêng từng công cụ + cấu hình shell
   wj tools install cli -items wt,rg,git      cài thẳng các công cụ chỉ định (thêm shell-config nếu chỉ cập nhật profile)
   wj tools install cli -groups 1,2,4         chọn nhanh theo nhóm cũ
-  wj tools install wm                        quản lý cửa sổ kiểu i3
+  wj tools shell [powershell|cmd]            chọn shell mặc định trên Windows (áp dụng Windows Terminal & Komorebi)
+  wj tools install wm [-shell cmd]           quản lý cửa sổ kiểu i3 (Alt+Enter mở shell mặc định, Alt+Shift+Enter mở Admin)
   wj tools install wsl                       WSL2 + Ubuntu, giới hạn RAM (Windows)
   wj tools uninstall cli | wm                gỡ (cli mở danh sách tick chọn từng công cụ)
 
-Windows dùng Windows PowerShell 5.1 có sẵn (không cần PowerShell 7): tự cấu hình UTF-8,
-PSReadLine >= 2.2 (gợi ý lệnh mờ), PSFzf (Ctrl+R/Ctrl+T), Starship, zoxide, Clink cho CMD.`
+Windows dùng Windows PowerShell 5.1 có sẵn (không cần PowerShell 7) hoặc CMD + Clink:
+tự cấu hình UTF-8, PSReadLine >= 2.2 (gợi ý lệnh mờ), PSFzf (Ctrl+R/Ctrl+T), Starship, zoxide.`
 
 const helpCheck = `XEM CÁC AGENT CÓ KHỚP CẤU HÌNH KHÔNG
 
@@ -326,6 +330,9 @@ func printHelp(args []string, input io.Reader, out io.Writer) error {
 		fmt.Fprintln(out, helpApps)
 	case "tools", "tool":
 		fmt.Fprintln(out, helpTools)
+	case "net", "network":
+		_, err := io.WriteString(out, netHelp+"\n")
+		return err
 	case "usage", "top", "overlay":
 		_, err := fmt.Fprintln(out, helpUsage)
 		return err

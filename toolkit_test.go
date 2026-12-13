@@ -118,9 +118,13 @@ func TestToolkitKomorebiTerminalShortcuts(t *testing.T) {
 	}
 	text := string(data)
 	for _, want := range []string{
-		"alt + return            : start wt",
-		"alt + shift + return    :",
-		"Start-Process wt -Verb RunAs",
+		"$env:WJ_SHELL",
+		wtPowerShellGUID,
+		wtCMDGUID,
+		"alt + return            : $termNormal",
+		"alt + shift + return    : $termAdmin",
+		"Start-Process wt -ArgumentList",
+		"-Verb RunAs",
 		"Alt+Shift+Enter terminal (Admin)",
 	} {
 		if !strings.Contains(text, want) {

@@ -14,6 +14,7 @@ Go, Node.js, or a source checkout to launch the CLI.
 | macOS-Linux/2_Dong_lenh/uninstall.sh | unix/uninstall-cli.sh |
 | macOS-Linux/1_Cua_so/setup-wm.sh | unix/install-wm.sh |
 | macOS-Linux/1_Cua_so/uninstall-wm.sh | unix/uninstall-wm.sh |
+| Windows Network Stability Optimizer | windows/network-optimizer.ps1 (`wj net`) |
 
 The Windows batch wrappers have been removed. The CLI invokes PowerShell with
 `-File` and a private temporary UTF-8 BOM script, so Windows PowerShell 5.1 reads
