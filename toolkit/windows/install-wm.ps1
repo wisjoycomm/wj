@@ -550,7 +550,7 @@ $k += @"
 
 # ---- Quan ly ----
 # i3: `$mod+Shift+c reload, `$mod+Shift+r restart, `$mod+Shift+e exit
-alt + shift + c         : komorebic reload-configuration & taskkill /f /im whkd.exe & start /b whkd
+alt + shift + c         : komorebic reload-configuration & start "" powershell -NoProfile -WindowStyle Hidden -Command "Stop-Process -Name whkd -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300; Start-Process whkd -WindowStyle Hidden"
 alt + shift + r         : $restart
 alt + shift + e         : komorebic stop --whkd --bar
 # them (khong co trong i3): tam dung khi dung Blender/Reaper/Resolve/game

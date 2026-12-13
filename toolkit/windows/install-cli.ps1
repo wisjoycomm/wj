@@ -426,31 +426,63 @@ if ($doConfig) {
     $needPsrl = (-not $psrlTop) -or ($psrlTop.Version -lt [version]'2.2.0')
     $needFzf = (Has fzf) -and (-not (Get-Module -ListAvailable PSFzf -ErrorAction SilentlyContinue))
     if ($needPsrl -or $needFzf) {
-        $modBootstrap = @'
+        # PowerShellGet 1.0.0.1 co san trong Windows PowerShell 5.1 khong co -AllowClobber / -SkipPublisherCheck
+        # -> can nang cap NuGet + PowerShellGet truoc, roi moi mo tien trinh PS 5.1 moi de cai PSReadLine / PSFzf.
+        $pgTop = Get-Module -ListAvailable PowerShellGet -ErrorAction SilentlyContinue | Sort-Object Version -Descending | Select-Object -First 1
+        $needPg = (-not $pgTop) -or ($pgTop.Version -lt [version]'2.0.0')
+        $prepCmd = @'
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-if (-not (Get-PackageProvider -ListAvailable NuGet -ErrorAction SilentlyContinue)) {
+if (-not (Get-PackageProvider -ListAvailable NuGet -ErrorAction SilentlyContinue | Where-Object { $_.Version -ge [version]'2.8.5.201' })) {
     Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Scope CurrentUser -Force | Out-Null
 }
 if ((Get-PSRepository -Name PSGallery -ErrorAction SilentlyContinue).InstallationPolicy -ne 'Trusted') {
     Set-PSRepository -Name PSGallery -InstallationPolicy Trusted -ErrorAction SilentlyContinue
 }
 '@
+        function Invoke-PS5($code) {
+            $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc 2>&1
+        }
+        if ($needPg) {
+            $pgErr = Invoke-PS5 ($prepCmd + "`nInstall-Module -Name PowerShellGet -Scope CurrentUser -Force | Out-Null")
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host ("   PowerShellGet: chua cap nhat duoc ({0})" -f (($pgErr | Out-String).Trim() -split "`r?`n" | Select-Object -First 1)) -ForegroundColor Yellow
+            }
+        } else {
+            Invoke-PS5 $prepCmd | Out-Null
+        }
+
+        $installHelper = @'
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$pg = Get-Module -ListAvailable PowerShellGet -ErrorAction SilentlyContinue | Sort-Object Version -Descending | Select-Object -First 1
+if ($pg) { Import-Module $pg.Path -Force -ErrorAction SilentlyContinue }
+$p = @{ Name = $TARGET_MOD; Scope = 'CurrentUser'; Force = $true }
+$cmdParams = (Get-Command Install-Module).Parameters
+if ($cmdParams.ContainsKey('AllowClobber')) { $p['AllowClobber'] = $true }
+if ($TARGET_SKIP -and $cmdParams.ContainsKey('SkipPublisherCheck')) { $p['SkipPublisherCheck'] = $true }
+Install-Module @p | Out-Null
+'@
         if ($needPsrl) {
-            powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ($modBootstrap + "`nInstall-Module -Name PSReadLine -Scope CurrentUser -Force -AllowClobber -SkipPublisherCheck | Out-Null") 2>$null | Out-Null
+            $cmd = '$TARGET_MOD = ''PSReadLine''; $TARGET_SKIP = $true' + "`n" + $installHelper
+            $errOut = Invoke-PS5 $cmd
             $psrlNow = Get-Module -ListAvailable PSReadLine -ErrorAction SilentlyContinue | Sort-Object Version -Descending | Select-Object -First 1
             if ($psrlNow -and $psrlNow.Version -ge [version]'2.2.0') {
                 Write-Host ("   PSReadLine {0}: OK (goi y lenh mo cho PowerShell 5.1)" -f $psrlNow.Version)
             } else {
-                Write-Host '   PSReadLine: chua cap nhat duoc (bo qua, van dung duoc Tab/Up/Down)' -ForegroundColor Yellow
+                $reason = (($errOut | Out-String).Trim() -split "`r?`n" | Select-Object -First 1)
+                Write-Host ("   PSReadLine: chua cap nhat duoc ({0})" -f $(if ($reason) { $reason } else { 'bo qua' })) -ForegroundColor Yellow
             }
         }
         if ($needFzf) {
-            powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ($modBootstrap + "`nInstall-Module -Name PSFzf -Scope CurrentUser -Force -AllowClobber | Out-Null") 2>$null | Out-Null
+            $cmd = '$TARGET_MOD = ''PSFzf''; $TARGET_SKIP = $false' + "`n" + $installHelper
+            $errOut = Invoke-PS5 $cmd
             if (Get-Module -ListAvailable PSFzf -ErrorAction SilentlyContinue) {
                 Write-Host '   PSFzf: OK (Ctrl+R, Ctrl+T trong PowerShell 5.1)'
             } else {
-                Write-Host '   PSFzf: khong cai duoc (bo qua)' -ForegroundColor Yellow
+                $reason = (($errOut | Out-String).Trim() -split "`r?`n" | Select-Object -First 1)
+                Write-Host ("   PSFzf: khong cai duoc ({0})" -f $(if ($reason) { $reason } else { 'bo qua' })) -ForegroundColor Yellow
             }
         }
     } else {
@@ -458,14 +490,17 @@ if ((Get-PSRepository -Name PSGallery -ErrorAction SilentlyContinue).Installatio
         if ((Has fzf) -and (Get-Module -ListAvailable PSFzf -ErrorAction SilentlyContinue)) { Write-Host '   PSFzf: da san sang (Ctrl+R, Ctrl+T)' }
     }
 
-    # 4. CMD: Clink tu chay + Starship + alias giong PowerShell
+    # 4. CMD: Clink tu chay + Starship + goi y lenh mo (autosuggest) + to mau + alias giong PowerShell
     $clink = Find-Clink
     if ($clink) {
         New-Item -ItemType Directory -Force -Path $CLINK_DIR | Out-Null
         [IO.File]::WriteAllText((Join-Path $CLINK_DIR 'wisjoy-starship.lua'), $CLINK_STARSHIP, $utf8)
         [IO.File]::WriteAllText((Join-Path $CLINK_DIR 'wisjoy-aliases.lua'), (Get-ClinkAliasesLua (Has eza)), $utf8)
         & $clink autorun install 2>&1 | Out-Null
-        Write-Host '   CMD: Clink + Starship + alias (mo cua so CMD moi de thay)'
+        & $clink set autosuggest.enable true 2>&1 | Out-Null
+        & $clink set autosuggest.strategy match_prev_cmd history completion 2>&1 | Out-Null
+        & $clink set clink.colorize_input true 2>&1 | Out-Null
+        Write-Host '   CMD: Clink + Starship + goi y lenh mo + alias (mo cua so CMD moi de thay)'
     }
 
     # 5. Windows Terminal: font Nerd Font + mo shell mac dinh (Windows PowerShell 5.1 hoac CMD theo WJ_SHELL)
@@ -495,6 +530,15 @@ if ((Get-PSRepository -Name PSGallery -ErrorAction SilentlyContinue).Installatio
         if (@($j.profiles.list | Where-Object { $_.guid -eq $targetGuid }).Count -gt 0) {
             if ($j.PSObject.Properties['defaultProfile']) { $j.defaultProfile = $targetGuid }
             else { $j | Add-Member -NotePropertyName defaultProfile -NotePropertyValue $targetGuid }
+        }
+        # Bo phim tat Alt+Enter full man hinh mac dinh cua Windows Terminal (van dung F11 duoc) de khong xung dot voi Komorebi
+        if (-not $j.PSObject.Properties['actions'] -or $null -eq $j.actions) {
+            if ($j.PSObject.Properties['actions']) { $j.actions = @() }
+            else { $j | Add-Member -NotePropertyName actions -NotePropertyValue @() }
+        }
+        $hasAltEnter = @($j.actions | Where-Object { $_.keys -eq 'alt+enter' }).Count -gt 0
+        if (-not $hasAltEnter) {
+            $j.actions = @($j.actions) + @([pscustomobject]@{ command = 'unbound'; keys = 'alt+enter' })
         }
         [IO.File]::WriteAllText($p, ($j | ConvertTo-Json -Depth 50), $utf8)
         $wtDone = $true

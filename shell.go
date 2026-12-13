@@ -256,7 +256,7 @@ func reloadWhkdIfRunning(out io.Writer) {
 		return
 	}
 	_ = exec.Command("taskkill", "/f", "/im", "whkd.exe").Run()
-	if err := exec.Command("cmd.exe", "/c", "start", "/b", "whkd").Start(); err == nil {
+	if err := exec.Command("powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", "Start-Process whkd -WindowStyle Hidden").Run(); err == nil {
 		fmt.Fprintln(out, "  Komorebi (whkd): đã nạp lại phím tắt mới.")
 	} else {
 		fmt.Fprintln(out, "  Komorebi: bấm Alt+Shift+C để nạp lại phím tắt mới.")
