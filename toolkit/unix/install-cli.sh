@@ -131,54 +131,107 @@ is_ok() { # is_ok "lenh1 lenh2" | font | zplug:ten
 }
 
 # ---------------- Danh sach ----------------
-# nhom | ten | kiem tra | brew | apt | dnf | pacman | zypper | cai tay
+# key | nhom | ten | kiem tra | brew | apt | dnf | pacman | zypper | cai tay
 PKGS='
-1|Starship (prompt dep)|starship|starship|-|-|starship|starship|fb_starship
-1|Font JetBrainsMono Nerd|font|cask:font-jetbrains-mono-nerd-font|-|-|ttf-jetbrains-mono-nerd|-|fb_font
-1|fzf (tim mo)|fzf|fzf|fzf|fzf|fzf|fzf|-
-1|zoxide (cd thong minh)|zoxide|zoxide|zoxide|zoxide|zoxide|zoxide|fb_zoxide
-1|zsh goi y lenh|zplug:zsh-autosuggestions|zsh-autosuggestions|zsh-autosuggestions|zsh-autosuggestions|zsh-autosuggestions|zsh-autosuggestions|-
-1|zsh to mau lenh|zplug:zsh-syntax-highlighting|zsh-syntax-highlighting|zsh-syntax-highlighting|zsh-syntax-highlighting|zsh-syntax-highlighting|zsh-syntax-highlighting|-
-2|ripgrep (rg)|rg|ripgrep|ripgrep|ripgrep|ripgrep|ripgrep|-
-2|fd|fd fdfind|fd|fd-find|fd-find|fd|fd|-
-2|bat|bat batcat|bat|bat|bat|bat|bat|-
-2|eza (ls dep)|eza|eza|eza|eza|eza|eza|fb_eza
-2|jq|jq|jq|jq|jq|jq|jq|-
-2|lazygit|lazygit|lazygit|lazygit|-|lazygit|lazygit|fb_lazygit
-2|delta (git diff dep)|delta|git-delta|git-delta|git-delta|git-delta|git-delta|-
-2|btop|btop|btop|btop|btop|btop|btop|-
-2|GitHub CLI (gh)|gh|gh|gh|gh|github-cli|gh|-
-3|Git|git|git|git|git|git|git|-
-3|fnm (Node.js)|fnm|fnm|-|-|fnm|-|fb_fnm
-3|uv (Python)|uv|uv|-|-|uv|-|fb_uv
-3|Neovim|nvim|neovim|neovim|neovim|neovim|neovim|-
-3|Antigravity IDE|antigravity-ide antigravity|cask:antigravity-ide|-|-|-|-|fb_agide
-3|Docker|docker|cask:docker-desktop|-|-|-|-|fb_docker
-4|Claude Code|claude|-|-|-|-|-|fb_claude
-4|Codex CLI|codex|cask:codex|-|-|-|-|fb_codex
-4|Antigravity CLI (agy)|agy|cask:antigravity-cli|-|-|-|-|fb_agy
+starship|1|Starship (prompt dep)|starship|starship|-|-|starship|starship|fb_starship
+nerd-font|1|Font JetBrainsMono Nerd|font|cask:font-jetbrains-mono-nerd-font|-|-|ttf-jetbrains-mono-nerd|-|fb_font
+fzf|1|fzf (tim mo)|fzf|fzf|fzf|fzf|fzf|fzf|-
+zoxide|1|zoxide (cd thong minh)|zoxide|zoxide|zoxide|zoxide|zoxide|zoxide|fb_zoxide
+zsh-autosuggestions|1|zsh goi y lenh|zplug:zsh-autosuggestions|zsh-autosuggestions|zsh-autosuggestions|zsh-autosuggestions|zsh-autosuggestions|zsh-autosuggestions|-
+zsh-syntax-highlighting|1|zsh to mau lenh|zplug:zsh-syntax-highlighting|zsh-syntax-highlighting|zsh-syntax-highlighting|zsh-syntax-highlighting|zsh-syntax-highlighting|zsh-syntax-highlighting|-
+rg|2|ripgrep (rg)|rg|ripgrep|ripgrep|ripgrep|ripgrep|ripgrep|-
+fd|2|fd|fd fdfind|fd|fd-find|fd-find|fd|fd|-
+bat|2|bat|bat batcat|bat|bat|bat|bat|bat|-
+eza|2|eza (ls dep)|eza|eza|eza|eza|eza|eza|fb_eza
+jq|2|jq|jq|jq|jq|jq|jq|jq|-
+lazygit|2|lazygit|lazygit|lazygit|lazygit|-|lazygit|lazygit|fb_lazygit
+delta|2|delta (git diff dep)|delta|git-delta|git-delta|git-delta|git-delta|git-delta|-
+btop|2|btop|btop|btop|btop|btop|btop|btop|-
+gh|2|GitHub CLI (gh)|gh|gh|gh|gh|github-cli|gh|-
+git|3|Git|git|git|git|git|git|git|-
+fnm|3|fnm (Node.js)|fnm|fnm|-|-|fnm|-|fb_fnm
+uv|3|uv (Python)|uv|uv|-|-|uv|-|fb_uv
+nvim|3|Neovim|nvim|neovim|neovim|neovim|neovim|neovim|-
+antigravity-ide|3|Antigravity IDE|antigravity-ide antigravity|cask:antigravity-ide|-|-|-|-|fb_agide
+docker|3|Docker|docker|cask:docker-desktop|-|-|-|-|fb_docker
+claude|4|Claude Code|claude|-|-|-|-|-|fb_claude
+codex|4|Codex CLI|codex|cask:codex|-|-|-|-|fb_codex
+agy|4|Antigravity CLI (agy)|agy|cask:antigravity-cli|-|-|-|-|fb_agy
 '
-G1='Terminal dep + tien: Starship, Nerd Font, fzf, zoxide, goi y + to mau lenh (zsh)'
-G2='Tim kiem / xem file: ripgrep, fd, bat, eza, jq, lazygit, delta, btop, gh'
-G3='Lap trinh backend: Git, Node (fnm), Python (uv), Neovim, Antigravity IDE, Docker (hoi rieng)'
-G4='Coding agent: Claude Code, Codex CLI, Antigravity CLI (agy)'
+G1='Terminal & giao dien'
+G2='Tim kiem & xem file'
+G3='Lap trinh'
+G4='Coding agent'
 
 # ======================================================================
-#  CHON NHOM
+#  CHON CONG CU (rieng tung muc qua WJ_ITEMS, hoac theo nhom qua WJ_GROUPS)
 # ======================================================================
-echo
-printf '\033[36m  CAI CONG CU DONG LENH (%s, %s)\033[0m\n' "$OS" "${PM:-khong ro trinh quan ly goi}"
-printf '   1. %s\n   2. %s\n   3. %s\n   4. %s\n' "$G1" "$G2" "$G3" "$G4"
-PICK=$(ask $'\n  Chon nhom (vd: 1 2 4). Enter = tat ca, 0 = huy: ' WJ_GROUPS)
-case "$(printf '%s' "$PICK" | tr -d '[:space:]')" in 0) echo "  Da huy, khong cai gi."; exit 0 ;; esac
-SEL=$(printf '%s' "$PICK" | tr -c '1234' ' ')
-[ -z "$(printf '%s' "$SEL" | tr -d ' ')" ] && SEL="1 2 3 4"
-ok "  -> Cai nhom: $(echo $SEL)"
+DO_CONFIG=1
+[ "${WJ_CONFIGURE:-1}" = "0" ] && DO_CONFIG=0
+EXPLICIT_ITEMS=0
+SEL_KEYS=""
+SEL_GROUPS=""
+
+if [ -n "${WJ_ITEMS:-}" ]; then
+    EXPLICIT_ITEMS=1
+    if [ "$WJ_ITEMS" != "none" ]; then
+        SEL_KEYS=" $(printf '%s' "$WJ_ITEMS" | tr ',;' '  ' | tr '[:upper:]' '[:lower:]') "
+    fi
+elif [ -n "${WJ_GROUPS:-}" ]; then
+    SEL_GROUPS=$(printf '%s' "$WJ_GROUPS" | tr -c '1234' ' ')
+    [ -z "$(printf '%s' "$SEL_GROUPS" | tr -d ' ')" ] && SEL_GROUPS="1 2 3 4"
+    ok "  -> Cai nhom: $(echo $SEL_GROUPS)"
+else
+    echo
+    printf '\033[36m  CAI CONG CU DONG LENH (%s, %s)\033[0m\n' "$OS" "${PM:-khong ro trinh quan ly goi}"
+    idx=0
+    last_g=""
+    KEYS_LIST=""
+    while IFS='|' read -r key pg name chk _pb _pa _pd _pp _pz _fb; do
+        [ -n "$key" ] || continue
+        idx=$((idx + 1))
+        if [ "$pg" != "$last_g" ]; then
+            last_g="$pg"
+            eval "gt=\$G$pg"
+            printf '\n  \033[33m-- %s --\033[0m\n' "$gt"
+        fi
+        st="[chua cai]"
+        is_ok "$chk" && st="[da co]"
+        printf '   %2d. %-26s %s\n' "$idx" "$name" "$st"
+        KEYS_LIST="${KEYS_LIST}${idx}:${key}"$'\n'
+    done <<EOF
+$PKGS
+EOF
+    PICK=$(ask $'\n  Chon so (vd: 1 2 7, 1-6), all = tat ca, Enter = chi cau hinh shell, 0 = huy: ' "")
+    trimmed=$(printf '%s' "$PICK" | tr -d '[:space:]')
+    [ "$trimmed" = "0" ] && { echo "  Da huy, khong cai gi."; exit 0; }
+    case "$(printf '%s' "$trimmed" | tr '[:upper:]' '[:lower:]')" in
+        all|a|"*") SEL_GROUPS="1 2 3 4" ;;
+        "") ;;
+        *)
+            EXPLICIT_ITEMS=1
+            for tok in $(printf '%s' "$PICK" | tr ',;' '  '); do
+                case "$tok" in
+                    *-*)
+                        lo="${tok%-*}"; hi="${tok#*-}"
+                        n="$lo"
+                        while [ "$n" -le "$hi" ] 2>/dev/null; do
+                            k=$(printf '%s' "$KEYS_LIST" | awk -F: -v i="$n" '$1==i{print $2}')
+                            [ -n "$k" ] && SEL_KEYS="$SEL_KEYS $k "
+                            n=$((n + 1))
+                        done ;;
+                    *)
+                        k=$(printf '%s' "$KEYS_LIST" | awk -F: -v i="$tok" '$1==i{print $2}')
+                        [ -n "$k" ] && SEL_KEYS="$SEL_KEYS $k " ;;
+                esac
+            done ;;
+    esac
+fi
 
 install_line() {
-    local g="$1" name="$2" chk="$3" pb="$4" pa="$5" pd="$6" pp="$7" pz="$8" fb="$9" pkg=""
+    local key="$1" g="$2" name="$3" chk="$4" pb="$5" pa="$6" pd="$7" pp="$8" pz="$9" fb="${10}" pkg=""
     if is_ok "$chk"; then note "$name" "da co"; return; fi
-    if [ "$name" = "Docker" ]; then
+    if [ "$key" = "docker" ] && [ "$EXPLICIT_ITEMS" != "1" ]; then
         local a; a=$(ask "   Cai Docker? Nang (~1GB). (y/N) " WJ_DOCKER)
         case "$a" in y|Y|yes) ;; *) note "$name" "bo qua"; return ;; esac
     fi
@@ -197,19 +250,32 @@ install_line() {
     fi
 }
 
-pm_prepare
-for g in $SEL; do
-    eval "gt=\$G$g"
-    say "Nhom $g: ${gt%%:*}"
-    while IFS='|' read -r pg name chk pb pa pd pp pz fb; do
-        [ "$pg" = "$g" ] || continue
-        case " ${DONE:-} " in *" $name "*) continue ;; esac
-        install_line "$pg" "$name" "$chk" "$pb" "$pa" "$pd" "$pp" "$pz" "$fb"
+WANT_ANY=0
+[ -n "$(printf '%s' "$SEL_KEYS" | tr -d ' ')" ] && WANT_ANY=1
+[ -n "$(printf '%s' "$SEL_GROUPS" | tr -d ' ')" ] && WANT_ANY=1
+if [ "$WANT_ANY" = "1" ]; then
+    pm_prepare
+    LAST_G=""
+    while IFS='|' read -r key pg name chk pb pa pd pp pz fb; do
+        [ -n "$key" ] || continue
+        matched=0
+        if [ -n "$SEL_KEYS" ]; then
+            case "$SEL_KEYS" in *" $key "*) matched=1 ;; esac
+        elif [ -n "$SEL_GROUPS" ]; then
+            case " $SEL_GROUPS " in *" $pg "*) matched=1 ;; esac
+        fi
+        [ "$matched" = "1" ] || continue
+        if [ "$pg" != "$LAST_G" ]; then
+            LAST_G="$pg"
+            eval "gt=\$G$pg"
+            say "Nhom $pg: $gt"
+        fi
+        install_line "$key" "$pg" "$name" "$chk" "$pb" "$pa" "$pd" "$pp" "$pz" "$fb"
     done <<EOF
 $PKGS
 EOF
-done
-hash -r 2>/dev/null
+    hash -r 2>/dev/null
+fi
 
 # ======================================================================
 #  CAU HINH SHELL
@@ -302,57 +368,59 @@ set_block() { # set_block file
     rm -f "$tmp"
 }
 
-say "Cau hinh shell"
-RCS=""
-if [ "$OS" = "Darwin" ]; then RCS="$HOME/.zshrc"; [ -f "$HOME/.bashrc" ] && RCS="$RCS $HOME/.bashrc"
-else RCS="$HOME/.bashrc"; { has zsh || [ -f "$HOME/.zshrc" ]; } && RCS="$RCS $HOME/.zshrc"
-fi
-for f in $RCS; do set_block "$f"; echo "   $f"; done
-# macOS: bash dang nhap doc ~/.bash_profile, dam bao no goi ~/.bashrc
-if [ "$OS" = "Darwin" ] && [ -f "$HOME/.bashrc" ] && ! grep -q '.bashrc' "$HOME/.bash_profile" 2>/dev/null; then
-    printf '\n[ -f ~/.bashrc ] && . ~/.bashrc\n' >> "$HOME/.bash_profile"
-fi
-
-# fzf ban cu (Ubuntu/Debian) khong co 'fzf --bash': tai file phim tat dung phien ban
-if has fzf && ! fzf --bash </dev/null >/dev/null 2>&1; then
-    fv=$(fzf --version 2>/dev/null | awk '{print $1}')
-    fd_="$HOME/.local/share/wisjoy-fzf"; mkdir -p "$fd_"
-    for sh_ in bash zsh; do
-        [ -f "/usr/share/doc/fzf/examples/key-bindings.$sh_" ] && continue
-        for t in "$fv" "v$fv"; do
-            curl -fsSL "https://raw.githubusercontent.com/junegunn/fzf/$t/shell/key-bindings.$sh_" -o "$fd_/key-bindings.$sh_" 2>/dev/null && break
-            rm -f "$fd_/key-bindings.$sh_"
-        done
-    done
-    echo "   fzf: phim tat Ctrl+R / Ctrl+T cho ban $fv"
-fi
-
-# Starship: cho quet thu muc lau hon (thu muc nhieu file -> canh bao scan_timeout)
-if has starship && [ ! -f "$HOME/.config/starship.toml" ]; then
-    mkdir -p "$HOME/.config"
-    printf '# Tao boi setup.sh\nscan_timeout = 200\ncommand_timeout = 1000\n' > "$HOME/.config/starship.toml"
-    echo "   Starship: ~/.config/starship.toml"
-fi
-
-# Git
-if has git; then
-    git config --global init.defaultBranch main
-    if has delta; then
-        git config --global core.pager delta
-        git config --global interactive.diffFilter 'delta --color-only'
-        git config --global delta.navigate true
-        git config --global merge.conflictstyle zdiff3
+if [ "$DO_CONFIG" = "1" ]; then
+    say "Cau hinh shell"
+    RCS=""
+    if [ "$OS" = "Darwin" ]; then RCS="$HOME/.zshrc"; [ -f "$HOME/.bashrc" ] && RCS="$RCS $HOME/.bashrc"
+    else RCS="$HOME/.bashrc"; { has zsh || [ -f "$HOME/.zshrc" ]; } && RCS="$RCS $HOME/.zshrc"
     fi
-    [ -z "$(git config --global user.name)" ] && { n=$(ask '   Ten hien thi cho git (Enter = bo qua): ' WJ_GIT_NAME); [ -n "$n" ] && git config --global user.name "$n"; }
-    [ -z "$(git config --global user.email)" ] && { e=$(ask '   Email cho git (Enter = bo qua): ' WJ_GIT_EMAIL); [ -n "$e" ] && git config --global user.email "$e"; }
-    echo "   Git: nhanh mac dinh main$(has delta && echo ' + diff bang delta')"
-fi
+    for f in $RCS; do set_block "$f"; echo "   $f"; done
+    # macOS: bash dang nhap doc ~/.bash_profile, dam bao no goi ~/.bashrc
+    if [ "$OS" = "Darwin" ] && [ -f "$HOME/.bashrc" ] && ! grep -q '.bashrc' "$HOME/.bash_profile" 2>/dev/null; then
+        printf '\n[ -f ~/.bashrc ] && . ~/.bashrc\n' >> "$HOME/.bash_profile"
+    fi
 
-# Node LTS qua fnm
-if has fnm; then
-    if ! fnm list 2>/dev/null | grep -q 'v[0-9]'; then echo "   Node.js: cai ban LTS..."; fnm install --lts >/dev/null 2>&1; fi
-    fnm default lts-latest >/dev/null 2>&1
-    echo "   Node.js: $(fnm list 2>/dev/null | grep -o 'v[0-9][0-9.]*' | head -1) (fnm)"
+    # fzf ban cu (Ubuntu/Debian) khong co 'fzf --bash': tai file phim tat dung phien ban
+    if has fzf && ! fzf --bash </dev/null >/dev/null 2>&1; then
+        fv=$(fzf --version 2>/dev/null | awk '{print $1}')
+        fd_="$HOME/.local/share/wisjoy-fzf"; mkdir -p "$fd_"
+        for sh_ in bash zsh; do
+            [ -f "/usr/share/doc/fzf/examples/key-bindings.$sh_" ] && continue
+            for t in "$fv" "v$fv"; do
+                curl -fsSL "https://raw.githubusercontent.com/junegunn/fzf/$t/shell/key-bindings.$sh_" -o "$fd_/key-bindings.$sh_" 2>/dev/null && break
+                rm -f "$fd_/key-bindings.$sh_"
+            done
+        done
+        echo "   fzf: phim tat Ctrl+R / Ctrl+T cho ban $fv"
+    fi
+
+    # Starship: cho quet thu muc lau hon (thu muc nhieu file -> canh bao scan_timeout)
+    if has starship && [ ! -f "$HOME/.config/starship.toml" ]; then
+        mkdir -p "$HOME/.config"
+        printf '# Tao boi setup.sh\nscan_timeout = 200\ncommand_timeout = 1000\n' > "$HOME/.config/starship.toml"
+        echo "   Starship: ~/.config/starship.toml"
+    fi
+
+    # Git
+    if has git; then
+        git config --global init.defaultBranch main
+        if has delta; then
+            git config --global core.pager delta
+            git config --global interactive.diffFilter 'delta --color-only'
+            git config --global delta.navigate true
+            git config --global merge.conflictstyle zdiff3
+        fi
+        [ -z "$(git config --global user.name)" ] && { n=$(ask '   Ten hien thi cho git (Enter = bo qua): ' WJ_GIT_NAME); [ -n "$n" ] && git config --global user.name "$n"; }
+        [ -z "$(git config --global user.email)" ] && { e=$(ask '   Email cho git (Enter = bo qua): ' WJ_GIT_EMAIL); [ -n "$e" ] && git config --global user.email "$e"; }
+        echo "   Git: nhanh mac dinh main$(has delta && echo ' + diff bang delta')"
+    fi
+
+    # Node LTS qua fnm
+    if has fnm; then
+        if ! fnm list 2>/dev/null | grep -q 'v[0-9]'; then echo "   Node.js: cai ban LTS..."; fnm install --lts >/dev/null 2>&1; fi
+        fnm default lts-latest >/dev/null 2>&1
+        echo "   Node.js: $(fnm list 2>/dev/null | grep -o 'v[0-9][0-9.]*' | head -1) (fnm)"
+    fi
 fi
 
 # ======================================================================
@@ -365,5 +433,5 @@ ok "  Mo cua so terminal moi (hoac go: exec \$SHELL), roi go  tips  de xem cac l
 echo "  Nho doi font terminal sang 'JetBrainsMono Nerd Font' de hien icon."
 echo "  Lan dau chay: claude / codex / agy se mo trinh duyet de dang nhap."
 case "$RESULTS" in *" loi"*) warn "  Co phan cai loi: chay lai wj tools install cli."; exit 1 ;; esac
-case " $SEL " in *" 3 "*) [ "$OS" = "Linux" ] && has docker && [ "$(id -u)" -ne 0 ] && echo "  Docker: dang xuat / dang nhap lai de dung docker khong can sudo." ;; esac
+case " $SEL_GROUPS $SEL_KEYS " in *" 3 "*|*" docker "*) [ "$OS" = "Linux" ] && has docker && [ "$(id -u)" -ne 0 ] && echo "  Docker: dang xuat / dang nhap lai de dung docker khong can sudo." ;; esac
 exit 0

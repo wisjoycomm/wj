@@ -110,3 +110,21 @@ func TestToolkitWSLModule(t *testing.T) {
 		t.Fatal("-groups admitted for wsl")
 	}
 }
+
+func TestToolkitKomorebiTerminalShortcuts(t *testing.T) {
+	data, err := bundledToolkit.ReadFile("toolkit/windows/install-wm.ps1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	for _, want := range []string{
+		"alt + return            : start wt",
+		"alt + shift + return    :",
+		"Start-Process wt -Verb RunAs",
+		"Alt+Shift+Enter terminal (Admin)",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("install-wm.ps1 missing %q", want)
+		}
+	}
+}

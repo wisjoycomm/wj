@@ -204,20 +204,30 @@ func (m appManager) run(args []string, input io.Reader, out io.Writer) error {
 		}
 		return nil
 	}
-	if len(args) < 2 || (args[0] != "install" && args[0] != "update") {
-		return errors.New("cách dùng: apps list | apps install TÊN,TÊN | apps update TÊN,TÊN [-dry-run]; TÊN có thể là all. Xem: wj help apps")
+	if args[0] != "install" && args[0] != "update" {
+		return errors.New("cách dùng: apps list | apps install [TÊN,TÊN] | apps update [TÊN,TÊN] [-dry-run]; TÊN có thể là all. Xem: wj help apps")
+	}
+	action := args[0]
+	targetArg := ""
+	flagArgs := args[1:]
+	if len(args) >= 2 && !strings.HasPrefix(args[1], "-") {
+		targetArg = args[1]
+		flagArgs = args[2:]
 	}
 	flags := flag.NewFlagSet("apps", flag.ContinueOnError)
 	flags.SetOutput(out)
 	dry := flags.Bool("dry-run", false, "preview without downloads or changes")
-	if err := flags.Parse(args[2:]); err != nil {
+	if err := flags.Parse(flagArgs); err != nil {
 		return err
 	}
 	if flags.NArg() != 0 {
 		return errors.New("có tham số không hiểu; xem: wj help apps")
 	}
-	ids := splitList(args[1])
-	if args[1] == "all" {
+	if targetArg == "" {
+		return m.pickApps(action, *dry, input, out)
+	}
+	ids := splitList(targetArg)
+	if targetArg == "all" {
 		ids = nil
 		for _, app := range appCatalog {
 			ids = append(ids, app.ID)
@@ -264,6 +274,45 @@ func (m appManager) run(args []string, input io.Reader, out io.Writer) error {
 		fmt.Fprintln(out, "Dry run: chỉ xem trước, không tải, không cài.")
 	}
 	return errors.Join(failures...)
+}
+
+func (m appManager) pickApps(action string, dry bool, input io.Reader, out io.Writer) error {
+	items := make([]checkItem, 0, len(appCatalog))
+	for _, app := range appCatalog {
+		path := m.find(app, m.home)
+		note := "chưa cài"
+		installed := false
+		if path != "" {
+			installed = true
+			note = "đã cài: " + path
+		}
+		items = append(items, checkItem{
+			ID:        app.ID,
+			Label:     app.Name,
+			Note:      note,
+			Installed: installed,
+		})
+	}
+	opts := checklistOptions{
+		Title:           "Cài đặt ứng dụng (chọn riêng từng app, tick nhiều rồi bấm Enter)",
+		ActionLabel:     "cài",
+		SelectMissingBy: true,
+	}
+	if action == "update" {
+		opts.Title = "Cập nhật ứng dụng (tick nhiều rồi bấm Enter)"
+		opts.ActionLabel = "cập nhật"
+		opts.SelectMissingBy = false
+	}
+	ids, err := pickChecklist(input, out, items, opts)
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	fmt.Fprintf(out, "Đã chọn %d ứng dụng: %s\n", len(ids), strings.Join(ids, ", "))
+	runArgs := []string{action, strings.Join(ids, ",")}
+	if dry {
+		runArgs = append(runArgs, "-dry-run")
+	}
+	return m.run(runArgs, input, out)
 }
 
 func runChild(command []string, input io.Reader, out io.Writer, env []string) error {

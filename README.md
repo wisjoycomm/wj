@@ -17,7 +17,7 @@ Open **CMD** and paste this single command. It downloads and verifies the releas
 and installs it into your user PATH. It does not open anything: run `wj` when you want it.
 
 ```bat
-powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm 'https://github.com/wisjoycomm/wj/releases/latest/download/install.ps1')))"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; & ([scriptblock]::Create((irm 'https://github.com/wisjoycomm/wj/releases/latest/download/install.ps1')))"
 ```
 
 No manual download or extraction is needed. You can also run `install.cmd` from
@@ -270,6 +270,8 @@ wj
 wj onboard
 wj tools list
 wj tools install cli
+wj tools install cli -items wt,starship,rg,git
+wj tools install cli -items shell-config
 wj tools install cli -groups 1,2,4
 wj tools install wm
 wj tools install wm -dry-run
@@ -280,15 +282,14 @@ wj tools uninstall wm
 
 | Group | Contents |
 | --- | --- |
-| CLI 1: terminal | Starship, Nerd Font, fzf, zoxide; Windows Terminal (opening built-in Windows PowerShell 5.1) and Clink on Windows |
+| CLI 1: terminal | Starship, Nerd Font, fzf, zoxide; Windows Terminal (opening built-in Windows PowerShell 5.1, no PowerShell 7 needed) and Clink on Windows |
 | CLI 2: utilities | ripgrep, fd, bat, eza, jq, lazygit, delta, btop, GitHub CLI |
-| CLI 3: development | Git, fnm/Node.js, uv/Python, Neovim, Antigravity IDE, optional Docker |
+| CLI 3: development | Git, fnm/Node.js, uv/Python, Neovim, Antigravity IDE, Docker |
 | CLI 4: agents | Claude Code, Codex CLI, Antigravity CLI |
 | Window manager | Windows: Komorebi + whkd. macOS: AeroSpace. Linux: configuration for existing i3/Hyprland |
 | WSL (Windows only) | WSL2 + Ubuntu as the default distro, marked block in `~/.wslconfig` capping RAM at half the machine. Install only; Docker Desktop picks up the default distro |
 
-Availability varies by OS/package manager. Shell setup includes the original
-marked profile blocks, aliases, prompt/font, Git defaults and Node LTS setup.
+Running `wj tools install cli`, `wj tools uninstall cli`, `wj apps install` or `wj apps update` opens an interactive checkbox list so you can tick individual items and confirm once (non-TTY inputs fall back to typed numbers). On Windows, shell setup targets built-in Windows PowerShell 5.1 (UTF-8 console encoding, UTF-8 BOM profile, PSReadLine >= 2.2 upgrade over TLS 1.2, PSFzf, Starship initialized before zoxide, Clink for CMD, and Windows Terminal defaults).
 Window-manager setup changes window layout, shortcuts, startup and taskbar/Dock
 integration. Linux users install their desktop session separately.
 

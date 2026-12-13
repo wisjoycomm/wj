@@ -458,8 +458,9 @@ $k = @"
 # ==================================================================
 
 # ---- Mo ung dung ----
-# i3: `$mod+Return = terminal
+# i3: `$mod+Return = terminal (thuong), `$mod+Shift+Return = terminal (Admin)
 alt + return            : start wt
+alt + shift + return    : start /b "" powershell -NoProfile -WindowStyle Hidden -Command "if (Get-Command wt -ErrorAction SilentlyContinue) { Start-Process wt -Verb RunAs -ErrorAction SilentlyContinue } else { Start-Process powershell -Verb RunAs -ErrorAction SilentlyContinue }"
 # i3: `$mod+d = dmenu  -> dat phim Alt+D cho PowerToys Command Palette (xem huong dan)
 # Alt+Shift+D = hop Run cua Windows (giong dmenu_run)
 alt + shift + d         : explorer shell:::{2559a1f8-21d7-11d4-bdaf-00c04f60b9f0}

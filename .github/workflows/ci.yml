@@ -25,9 +25,9 @@ jobs:
         run: |
           bash -n install.sh
           for script in toolkit/unix/*.sh; do bash -n "$script"; done
-      - name: Check PowerShell scripts
+      - name: Check PowerShell scripts (Windows PowerShell 5.1)
         if: runner.os == 'Windows'
-        shell: pwsh
+        shell: powershell
         run: |
           $files = @(Get-Item install.ps1,build.ps1) + @(Get-ChildItem toolkit/windows/*.ps1)
           foreach ($file in $files) {

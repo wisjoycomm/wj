@@ -147,8 +147,10 @@ Cursor, Antigravity, Orca tự đăng nhập trong app; configure chỉ in hư�
 const helpApps = `CÀI / CẬP NHẬT ỨNG DỤNG
 
   wj apps list                     app nào đã cài, app nào thiếu (không cần mạng)
-  wj apps install claude,codex     cài app còn thiếu (bỏ qua app đã có)
+  wj apps install                  mở danh sách tick chọn riêng từng app, ấn Enter cài 1 thể
+  wj apps install claude,codex     cài thẳng app còn thiếu (bỏ qua app đã có)
   wj apps install all -dry-run     xem sẽ cài gì
+  wj apps update                   mở danh sách tick chọn riêng từng app để cập nhật
   wj apps update codex,orca        cập nhật (chỉ khi bạn gọi lệnh này)
 
 Tên app: claude, codex, opencode, cursor-agent, cursor, antigravity (agy),
@@ -159,15 +161,16 @@ Cài xong mà gõ lệnh không thấy: đóng terminal, mở cái mới.`
 
 const helpTools = `BỘ CÔNG CỤ DÒNG LỆNH & QUẢN LÝ CỬA SỔ
 
-  wj tools list                      xem có những nhóm nào
-  wj tools install cli               cài (hỏi chọn nhóm)
-  wj tools install cli -groups 1,2,4 chọn sẵn nhóm
-  wj tools install wm                quản lý cửa sổ kiểu i3
-  wj tools install wsl               WSL2 + Ubuntu, giới hạn RAM (Windows)
-  wj tools uninstall cli | wm        gỡ
+  wj tools list                              xem danh sách từng công cụ và ID
+  wj tools install cli                       mở danh sách tick chọn riêng từng công cụ + cấu hình shell
+  wj tools install cli -items wt,rg,git      cài thẳng các công cụ chỉ định (thêm shell-config nếu chỉ cập nhật profile)
+  wj tools install cli -groups 1,2,4         chọn nhanh theo nhóm cũ
+  wj tools install wm                        quản lý cửa sổ kiểu i3
+  wj tools install wsl                       WSL2 + Ubuntu, giới hạn RAM (Windows)
+  wj tools uninstall cli | wm                gỡ (cli mở danh sách tick chọn từng công cụ)
 
-Nhóm: 1 terminal & giao diện   2 tiện ích (rg, fd, bat, lazygit...)
-      3 git, node, python, neovim   4 Claude Code, Codex, Antigravity CLI`
+Windows dùng Windows PowerShell 5.1 có sẵn (không cần PowerShell 7): tự cấu hình UTF-8,
+PSReadLine >= 2.2 (gợi ý lệnh mờ), PSFzf (Ctrl+R/Ctrl+T), Starship, zoxide, Clink cho CMD.`
 
 const helpCheck = `XEM CÁC AGENT CÓ KHỚP CẤU HÌNH KHÔNG
 

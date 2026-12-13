@@ -462,8 +462,9 @@ $k = @"
 # ==================================================================
 
 # ---- Mo ung dung ----
-# i3: `$mod+Return = terminal
+# i3: `$mod+Return = terminal (thuong), `$mod+Shift+Return = terminal (Admin)
 alt + return            : start wt
+alt + shift + return    : start /b "" powershell -NoProfile -WindowStyle Hidden -Command "if (Get-Command wt -ErrorAction SilentlyContinue) { Start-Process wt -Verb RunAs -ErrorAction SilentlyContinue } else { Start-Process powershell -Verb RunAs -ErrorAction SilentlyContinue }"
 # i3: `$mod+d = dmenu  -> dat phim Alt+D cho PowerToys Command Palette (xem huong dan)
 # Alt+Shift+D = hop Run cua Windows (giong dmenu_run)
 alt + shift + d         : explorer shell:::{2559a1f8-21d7-11d4-bdaf-00c04f60b9f0}
@@ -657,7 +658,7 @@ function Do-Install {
     Show-Result
     Write-Host ''
     Write-Host '  Phim chinh (Mod = Alt, giong i3):'
-    Write-Host '   Alt+Enter terminal | Alt+Q dong | Alt+h/j/k/l focus | Alt+Shift+h/j/k/l di chuyen'
+    Write-Host '   Alt+Enter terminal | Alt+Shift+Enter terminal (Admin) | Alt+Q dong | Alt+h/j/k/l focus | Alt+Shift+h/j/k/l di chuyen'
     Write-Host '   Alt+1..0 workspace | Alt+Shift+1..0 gui cua so | Alt+F toan man | Alt+Shift+Space floating'
     Write-Host '   Alt+Ctrl+h/j/k/l resize | Alt+C/V xep cot/hang | Alt+,/. doi man | Alt+B taskbar | Alt+Shift+P tam dung'
     Write-Host '   Alt+Shift+C reload | Alt+Shift+R khoi dong lai | Alt+Shift+E tat'
