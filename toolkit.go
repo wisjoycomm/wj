@@ -240,12 +240,12 @@ func appsMenu(input io.Reader, out io.Writer) error {
 	}
 	return subMenu("Ứng dụng & môi trường", []menuItem{
 		{"Cài máy mới (hỏi từng bước)", func() error { return onboard(input, out) }},
-		{"Cài thêm ứng dụng (hiện danh sách đã cài trước khi chọn)", func() error { return appMenu("install", input, out) }},
-		{"Cập nhật ứng dụng", func() error { return appMenu("update", input, out) }},
-		{"Cài công cụ dòng lệnh (terminal, git, node, python...)", tool("install", "cli")},
+		{"Cài thêm ứng dụng (tick chọn riêng từng app, cài 1 thể)", func() error { return appMenu("install", input, out) }},
+		{"Cập nhật ứng dụng (tick chọn riêng từng app)", func() error { return appMenu("update", input, out) }},
+		{"Cài công cụ dòng lệnh (tick chọn từng công cụ + cấu hình shell)", tool("install", "cli")},
 		{"Cài quản lý cửa sổ (không bắt buộc)", tool("install", "wm")},
 		{"Cài WSL2 + Ubuntu (Windows)", tool("install", "wsl")},
-		{"Gỡ công cụ dòng lệnh", tool("uninstall", "cli")},
+		{"Gỡ công cụ dòng lệnh (tick chọn từng công cụ / cấu hình shell)", tool("uninstall", "cli")},
 		{"Gỡ quản lý cửa sổ", tool("uninstall", "wm")},
 	}, input, out)
 }
@@ -284,22 +284,7 @@ func yes(answer string) bool {
 }
 
 func appMenu(action string, input io.Reader, out io.Writer) error {
-	m := newAppManager()
-	if err := m.run(nil, input, out); err != nil {
-		return err
-	}
-	answer := menuAnswer(input, out, "Gõ số ứng dụng, nhiều số cách nhau dấu cách (vd 1 2 8, 1-3), all = tất cả, Enter = bỏ qua, 0 = quay lại")
-	if answer == "" {
-		return nil
-	}
-	if answer == "0" {
-		return errCancelled
-	}
-	ids, err := parseChoices(answer, appIDs())
-	if err != nil {
-		return err
-	}
-	return m.run([]string{action, strings.Join(ids, ",")}, input, out)
+	return newAppManager().pickApps(action, false, input, out)
 }
 
 func appIDs() []string {
@@ -320,13 +305,15 @@ func onboard(input io.Reader, out io.Writer) error {
 		}
 		return yes(answer), nil
 	}
-	fmt.Fprintln(out, "\nBước 1/4 - Bộ công cụ dòng lệnh (terminal đẹp, git, node, python, ripgrep...)")
-	install, err := wants("Cài không?")
+	fmt.Fprintln(out, "\nBước 1/4 - Bộ công cụ dòng lệnh (tick chọn từng công cụ + cấu hình PowerShell 5 / shell)")
+	install, err := wants("Chọn cài không?")
 	if err != nil {
 		return err
 	}
 	if install {
-		if err := runToolkit([]string{"install", "cli"}, input, out); err != nil {
+		if err := runToolkit([]string{"install", "cli"}, input, out); errors.Is(err, errCancelled) {
+			return err
+		} else if err != nil {
 			return err
 		}
 	}
@@ -388,7 +375,18 @@ func toolkitScript(platform, action, module string) (string, error) {
 }
 
 func toolkitList(out io.Writer) {
-	fmt.Fprintln(out, "Bundled tools from Bo_cong_cu:\n  cli group 1: terminal, Starship, Nerd Font, fzf, zoxide; PowerShell/Clink on Windows\n  cli group 2: ripgrep, fd, bat, eza, jq, lazygit, delta, btop, GitHub CLI\n  cli group 3: Git, fnm/Node, uv/Python, Neovim, Antigravity IDE; optional Docker\n  cli group 4: Claude Code, Codex CLI, Antigravity CLI\n  wm Windows: Komorebi + whkd, i3-style keys, monitor workspaces and bars\n  wsl Windows: WSL2 + Ubuntu, ~/.wslconfig (RAM cap), install only\n  wm macOS: AeroSpace and i3-style keys\n  wm Linux: configure an existing i3/Hyprland installation\n\nBoth modules include uninstall. Package availability depends on your OS.\nUse -dry-run to preview an action without extracting or executing scripts.")
+	fmt.Fprintln(out, "Bundled tools from Bo_cong_cu:")
+	fmt.Fprintln(out, "  cli (tick chọn từng công cụ khi chạy wj tools install cli, hoặc truyền -items ID,ID / -groups 1,2):")
+	lastGroup := ""
+	for _, t := range cliToolsFor(runtime.GOOS, "install") {
+		if t.GroupTitle != lastGroup {
+			fmt.Fprintf(out, "    Nhóm %s - %s:\n", t.Group, t.GroupTitle)
+			lastGroup = t.GroupTitle
+		}
+		fmt.Fprintf(out, "      %-24s %s\n", t.ID, t.Name)
+	}
+	fmt.Fprintf(out, "    Cấu hình shell:\n      %-24s %s\n", cliShellConfigID, cliShellConfigLabel(runtime.GOOS, "install"))
+	fmt.Fprintln(out, "  wm Windows: Komorebi + whkd, i3-style keys, monitor workspaces and bars\n  wsl Windows: WSL2 + Ubuntu, ~/.wslconfig (RAM cap), install only\n  wm macOS: AeroSpace and i3-style keys\n  wm Linux: configure an existing i3/Hyprland installation\n\nBoth modules include uninstall. Package availability depends on your OS.\nUse -dry-run to preview an action without extracting or executing scripts.")
 }
 
 func runToolkit(args []string, input io.Reader, out io.Writer) error {
@@ -397,7 +395,7 @@ func runToolkit(args []string, input io.Reader, out io.Writer) error {
 		return nil
 	}
 	if len(args) < 2 {
-		return errors.New("cách dùng: wj tools install|uninstall cli|wm, install wsl [-groups 1,2,4] [-dry-run]; xem: wj help tools")
+		return errors.New("cách dùng: wj tools install|uninstall cli|wm, install wsl [-items ID,ID] [-groups 1,2,4] [-dry-run]; xem: wj help tools")
 	}
 	action, module := args[0], args[1]
 	script, err := toolkitScript(runtime.GOOS, action, module)
@@ -407,6 +405,7 @@ func runToolkit(args []string, input io.Reader, out io.Writer) error {
 	flags := flag.NewFlagSet("tools", flag.ContinueOnError)
 	flags.SetOutput(out)
 	groups := flags.String("groups", "", "CLI package groups, comma-separated: 1 terminal, 2 utilities, 3 development, 4 agents")
+	itemsFlag := flags.String("items", "", "individual CLI tool IDs, comma-separated (e.g. wt,starship,rg,git,shell-config); see wj tools list")
 	dry := flags.Bool("dry-run", false, "show the bundled action without running it")
 	if err := flags.Parse(args[2:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -417,33 +416,97 @@ func runToolkit(args []string, input io.Reader, out io.Writer) error {
 	if flags.NArg() != 0 {
 		return errors.New("có tham số không hiểu; xem: wj help tools")
 	}
-	selected := splitList(*groups)
-	if len(selected) > 0 && module != "cli" {
+	selectedGroups := splitList(*groups)
+	rawItems := splitList(*itemsFlag)
+	if len(selectedGroups) > 0 && module != "cli" {
 		return errors.New("-groups chỉ dùng với cli")
 	}
-	for _, group := range selected {
+	if len(rawItems) > 0 && module != "cli" {
+		return errors.New("-items chỉ dùng với cli")
+	}
+	if len(selectedGroups) > 0 && len(rawItems) > 0 {
+		return errors.New("chỉ dùng -items hoặc -groups, không dùng cả hai cùng lúc")
+	}
+	for _, group := range selectedGroups {
 		if !contains([]string{"1", "2", "3", "4"}, group) {
 			return errors.New("-groups chỉ nhận các số 1,2,3,4 cách dấu phẩy")
 		}
 	}
+	var selectedItems []string
+	configureShell := true
+	useItemsMode := false
+	if len(rawItems) > 0 {
+		useItemsMode = true
+		selectedItems, configureShell, err = validateCLIItems(runtime.GOOS, action, rawItems)
+		if err != nil {
+			return err
+		}
+	}
+
+	pickedInteractively := false
+	if module == "cli" && !*dry && len(selectedGroups) == 0 && len(rawItems) == 0 {
+		home, _ := os.UserHomeDir()
+		checkItems := cliChecklistItems(runtime.GOOS, action, home)
+		opts := checklistOptions{
+			Title:           "Cài đặt công cụ dòng lệnh (tick chọn từng công cụ, rồi bấm Enter)",
+			ActionLabel:     "cài",
+			SelectMissingBy: true,
+		}
+		if action == "uninstall" {
+			opts.Title = "Gỡ công cụ dòng lệnh (tick chọn từng công cụ / cấu hình shell, rồi bấm Enter)"
+			opts.ActionLabel = "gỡ"
+			opts.SelectMissingBy = false
+		}
+		picked, err := pickChecklist(input, out, checkItems, opts)
+		if err != nil {
+			return err
+		}
+		if len(picked) == 0 {
+			fmt.Fprintln(out, "Đã bỏ qua, không thay đổi gì.")
+			return nil
+		}
+		useItemsMode = true
+		pickedInteractively = true
+		configureShell = contains(picked, cliShellConfigID)
+		for _, id := range picked {
+			if id != cliShellConfigID {
+				selectedItems = append(selectedItems, id)
+			}
+		}
+		fmt.Fprintf(out, "Đã chọn %d mục: %s\n", len(picked), strings.Join(picked, ", "))
+	}
+
 	fmt.Fprintf(out, "%s %s on %s using bundled %s\n", action, module, runtime.GOOS, script)
 	if module == "cli" {
-		fmt.Fprintln(out, "Updates the toolkit's marked shell-profile block, command aliases, terminal styling and Git defaults.")
+		if configureShell {
+			fmt.Fprintln(out, "Updates the toolkit's marked shell-profile block, command aliases, terminal styling and Git defaults.")
+		} else {
+			fmt.Fprintln(out, "Installs/removes only the selected packages (shell configuration skipped).")
+		}
 	} else if module == "wsl" {
 		fmt.Fprintln(out, "Enables WSL2 (admin + reboot the first time), writes a marked block in ~/.wslconfig, installs Ubuntu and makes it the default distro.")
 	} else {
 		fmt.Fprintln(out, "Changes window-manager configuration, shortcuts, workspace layout and desktop/taskbar integration.")
 	}
-	if len(selected) > 0 {
-		fmt.Fprintln(out, "Selected CLI groups:", strings.Join(selected, ", "))
+	if len(selectedGroups) > 0 {
+		fmt.Fprintln(out, "Selected CLI groups:", strings.Join(selectedGroups, ", "))
+	}
+	if useItemsMode {
+		summary := append([]string(nil), selectedItems...)
+		if configureShell {
+			summary = append(summary, cliShellConfigID)
+		}
+		fmt.Fprintln(out, "Selected CLI items:", strings.Join(summary, ", "))
 	}
 	if *dry {
 		fmt.Fprintln(out, "Dry run: no extraction, package installs, configuration changes or processes.")
 		return nil
 	}
-	if !yes(menuAnswer(input, out, "Tiếp tục? [y/N, Enter = huỷ]")) {
-		fmt.Fprintln(out, "Đã huỷ.")
-		return nil
+	if !pickedInteractively {
+		if !yes(menuAnswer(input, out, "Tiếp tục? [y/N, Enter = huỷ]")) {
+			fmt.Fprintln(out, "Đã huỷ.")
+			return nil
+		}
 	}
 	data, err := bundledToolkit.ReadFile(script)
 	if err != nil {
@@ -468,14 +531,27 @@ func runToolkit(args []string, input io.Reader, out io.Writer) error {
 		cmd = exec.Command("bash", path)
 	}
 	cmd.Env = cleanClaudeEnvironment(os.Environ())
-	// The CLI flags own group selection; do not silently inherit an unattended selection.
+	// The CLI flags and checklist own selection; do not silently inherit unattended WJ_* vars.
 	var env []string
 	for _, value := range cmd.Env {
 		if !strings.HasPrefix(strings.ToUpper(value), "WJ_") {
 			env = append(env, value)
 		}
 	}
-	cmd.Env = append(env, "WJ_GROUPS="+strings.Join(selected, " "))
+	if useItemsMode {
+		itemsVal := "none"
+		if len(selectedItems) > 0 {
+			itemsVal = strings.Join(selectedItems, ",")
+		}
+		cfgVal := "0"
+		if configureShell {
+			cfgVal = "1"
+		}
+		env = append(env, "WJ_ITEMS="+itemsVal, "WJ_CONFIGURE="+cfgVal)
+	} else {
+		env = append(env, "WJ_GROUPS="+strings.Join(selectedGroups, " "), "WJ_CONFIGURE=1")
+	}
+	cmd.Env = env
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = input, out, out
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("%s %s did not complete; review package results above: %w", action, module, err)

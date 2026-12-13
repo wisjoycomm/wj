@@ -20,11 +20,13 @@ The Windows batch wrappers have been removed. The CLI invokes PowerShell with
 the original Vietnamese text correctly. Unix scripts run under Bash. Temporary
 scripts are removed after execution. Dry runs never extract or run scripts.
 
-Integration changes: Windows CLI scripts accept WJ_GROUPS; package installation
-failures return nonzero; replacing GlazeWM requires a separate choice; uninstalling
-Komorebi no longer uninstalls the unrelated GlazeWM installation. The CLI confirms
-the selected action before starting any module and strips inherited credential
-and unattended WJ_* variables from the child environment.
+Integration changes: CLI scripts accept `WJ_ITEMS` (per-item selection) and `WJ_CONFIGURE`
+as well as `WJ_GROUPS`; Windows CLI setup targets built-in Windows PowerShell 5.1 (TLS 1.2,
+UTF-8 BOM profile, UTF-8 console encoding, PSReadLine >= 2.2, PSFzf, Starship before zoxide,
+Clink for CMD); package installation failures return nonzero; replacing GlazeWM requires a
+separate choice; uninstalling Komorebi no longer uninstalls the unrelated GlazeWM
+installation. The CLI strips inherited credential and unattended `WJ_*` variables from the
+child environment.
 
 The toolkit retains its existing configuration behavior: marked shell-profile
 blocks, Git defaults/delta, terminal font/prompt, fnm Node setup, and optional

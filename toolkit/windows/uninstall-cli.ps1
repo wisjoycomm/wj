@@ -1,19 +1,17 @@
 # ======================================================================
-#  GO CONG CU DONG LENH (Windows)
-#   - Luon xoa cau hinh da them (profile, Clink, git delta)
-#   - Phan mem: chi go nhom ban chon
+#  GO CONG CU DONG LENH (Windows PowerShell 5.1 + CMD)
+#   - Xoa cau hinh da them (profile, Clink, git delta) khi WJ_CONFIGURE != 0
+#   - Phan mem: go dung cac muc da chon (WJ_ITEMS) hoac nhom (WJ_GROUPS)
 # ======================================================================
 $ProgressPreference = 'SilentlyContinue'
-$utf8 = New-Object Text.UTF8Encoding $false
+$utf8Bom = New-Object Text.UTF8Encoding $true
 $MARK_A = '# >>> wisjoy-cli >>>'
 $MARK_B = '# <<< wisjoy-cli <<<'
 $DOCS = [Environment]::GetFolderPath('MyDocuments')
-# profile.ps1 = nap cho MOI cua so PowerShell: terminal thuong, Windows Terminal, terminal trong IDE (VS Code, Antigravity)
 $PROFILES = @(
-    (Join-Path $DOCS 'WindowsPowerShell\profile.ps1'),   # Windows PowerShell 5 (co san trong Windows)
-    (Join-Path $DOCS 'PowerShell\profile.ps1')           # PowerShell 7 (pwsh)
+    (Join-Path $DOCS 'WindowsPowerShell\profile.ps1'),   # Windows PowerShell 5.1
+    (Join-Path $DOCS 'PowerShell\profile.ps1')           # PowerShell 7 (neu ban cu da tao)
 )
-# Ban cu ghi vao file chi nap cho cua so console -> terminal trong IDE khong nap
 $OLD_PROFILES = @(
     (Join-Path $DOCS 'WindowsPowerShell\Microsoft.PowerShell_profile.ps1'),
     (Join-Path $DOCS 'PowerShell\Microsoft.PowerShell_profile.ps1')
@@ -21,47 +19,42 @@ $OLD_PROFILES = @(
 $CLINK_DIR = Join-Path $env:LOCALAPPDATA 'clink'
 $CLINK_FILES = @('wisjoy-starship.lua', 'wisjoy-aliases.lua')
 
-# Danh sach phan mem: Nhom, Ten hien thi, ma winget, lenh de kiem tra da co chua
 $PKGS = @(
-    @{ G = 1; Name = 'PowerShell 7';            Id = 'Microsoft.PowerShell';          Cmd = 'pwsh' },
-    @{ G = 1; Name = 'Windows Terminal';        Id = 'Microsoft.WindowsTerminal';     Cmd = 'wt' },
-    @{ G = 1; Name = 'Starship (prompt dep)';   Id = 'Starship.Starship';             Cmd = 'starship' },
-    @{ G = 1; Name = 'Font JetBrainsMono Nerd'; Id = 'DEVCOM.JetBrainsMonoNerdFont';  Cmd = $null },
-    @{ G = 1; Name = 'Clink (CMD xin hon)';     Id = 'chrisant996.Clink';             Cmd = $null },
-    @{ G = 1; Name = 'fzf (tim mo)';            Id = 'junegunn.fzf';                  Cmd = 'fzf' },
-    @{ G = 1; Name = 'zoxide (cd thong minh)';  Id = 'ajeetdsouza.zoxide';            Cmd = 'zoxide' },
-    @{ G = 2; Name = 'ripgrep (rg)';            Id = 'BurntSushi.ripgrep.MSVC';       Cmd = 'rg' },
-    @{ G = 2; Name = 'fd';                      Id = 'sharkdp.fd';                    Cmd = 'fd' },
-    @{ G = 2; Name = 'bat';                     Id = 'sharkdp.bat';                   Cmd = 'bat' },
-    @{ G = 2; Name = 'eza (ls dep)';            Id = 'eza-community.eza';             Cmd = 'eza' },
-    @{ G = 2; Name = 'jq';                      Id = 'jqlang.jq';                     Cmd = 'jq' },
-    @{ G = 2; Name = 'lazygit';                 Id = 'JesseDuffield.lazygit';         Cmd = 'lazygit' },
-    @{ G = 2; Name = 'delta (git diff dep)';    Id = 'dandavison.delta';              Cmd = 'delta' },
-    @{ G = 2; Name = 'btop';                    Id = 'aristocratos.btop4win';         Cmd = 'btop' },
-    @{ G = 2; Name = 'GitHub CLI (gh)';         Id = 'GitHub.cli';                    Cmd = 'gh' },
-    @{ G = 3; Name = 'Git';                     Id = 'Git.Git';                       Cmd = 'git' },
-    @{ G = 3; Name = 'fnm (Node.js)';           Id = 'Schniz.fnm';                    Cmd = 'fnm' },
-    @{ G = 3; Name = 'uv (Python)';             Id = 'astral-sh.uv';                  Cmd = 'uv' },
-    @{ G = 3; Name = 'Neovim';                  Id = 'Neovim.Neovim';                 Cmd = 'nvim' },
-    @{ G = 3; Name = 'Antigravity IDE';         Id = 'Google.AntigravityIDE';         Cmd = 'antigravity-ide' },
-    @{ G = 3; Name = 'Docker Desktop';          Id = 'Docker.DockerDesktop';          Cmd = 'docker'; Ask = $true },
-    @{ G = 4; Name = 'Git (Claude Code can)';   Id = 'Git.Git';                       Cmd = 'git' },
-    @{ G = 4; Name = 'Claude Code';             Id = 'NATIVE-CLAUDE';                 Cmd = 'claude' },
-    @{ G = 4; Name = 'Codex CLI';               Id = 'OpenAI.Codex';                  Cmd = 'codex' },
-    @{ G = 4; Name = 'Antigravity CLI (agy)';   Id = 'Google.AntigravityCLI';         Cmd = 'agy' }
+    @{ Key = 'pwsh';            G = 1; Name = 'PowerShell 7 (ban cu)';   Id = 'Microsoft.PowerShell';          Cmd = 'pwsh' },
+    @{ Key = 'wt';              G = 1; Name = 'Windows Terminal';        Id = 'Microsoft.WindowsTerminal';     Cmd = 'wt' },
+    @{ Key = 'starship';        G = 1; Name = 'Starship (prompt dep)';   Id = 'Starship.Starship';             Cmd = 'starship' },
+    @{ Key = 'nerd-font';       G = 1; Name = 'Font JetBrainsMono Nerd'; Id = 'DEVCOM.JetBrainsMonoNerdFont';  Cmd = $null },
+    @{ Key = 'clink';           G = 1; Name = 'Clink (CMD xin hon)';     Id = 'chrisant996.Clink';             Cmd = $null },
+    @{ Key = 'fzf';             G = 1; Name = 'fzf (tim mo)';            Id = 'junegunn.fzf';                  Cmd = 'fzf' },
+    @{ Key = 'zoxide';          G = 1; Name = 'zoxide (cd thong minh)';  Id = 'ajeetdsouza.zoxide';            Cmd = 'zoxide' },
+    @{ Key = 'rg';              G = 2; Name = 'ripgrep (rg)';            Id = 'BurntSushi.ripgrep.MSVC';       Cmd = 'rg' },
+    @{ Key = 'fd';              G = 2; Name = 'fd';                      Id = 'sharkdp.fd';                    Cmd = 'fd' },
+    @{ Key = 'bat';             G = 2; Name = 'bat';                     Id = 'sharkdp.bat';                   Cmd = 'bat' },
+    @{ Key = 'eza';             G = 2; Name = 'eza (ls dep)';            Id = 'eza-community.eza';             Cmd = 'eza' },
+    @{ Key = 'jq';              G = 2; Name = 'jq';                      Id = 'jqlang.jq';                     Cmd = 'jq' },
+    @{ Key = 'lazygit';         G = 2; Name = 'lazygit';                 Id = 'JesseDuffield.lazygit';         Cmd = 'lazygit' },
+    @{ Key = 'delta';           G = 2; Name = 'delta (git diff dep)';    Id = 'dandavison.delta';              Cmd = 'delta' },
+    @{ Key = 'btop';            G = 2; Name = 'btop';                    Id = 'aristocratos.btop4win';         Cmd = 'btop' },
+    @{ Key = 'gh';              G = 2; Name = 'GitHub CLI (gh)';         Id = 'GitHub.cli';                    Cmd = 'gh' },
+    @{ Key = 'git';             G = 3; Name = 'Git';                     Id = 'Git.Git';                       Cmd = 'git' },
+    @{ Key = 'fnm';             G = 3; Name = 'fnm (Node.js)';           Id = 'Schniz.fnm';                    Cmd = 'fnm' },
+    @{ Key = 'uv';              G = 3; Name = 'uv (Python)';             Id = 'astral-sh.uv';                  Cmd = 'uv' },
+    @{ Key = 'nvim';            G = 3; Name = 'Neovim';                  Id = 'Neovim.Neovim';                 Cmd = 'nvim' },
+    @{ Key = 'antigravity-ide'; G = 3; Name = 'Antigravity IDE';         Id = 'Google.AntigravityIDE';         Cmd = 'antigravity-ide' },
+    @{ Key = 'docker';          G = 3; Name = 'Docker Desktop';          Id = 'Docker.DockerDesktop';          Cmd = 'docker' },
+    @{ Key = 'claude';          G = 4; Name = 'Claude Code';             Id = 'NATIVE-CLAUDE';                 Cmd = 'claude' },
+    @{ Key = 'codex';           G = 4; Name = 'Codex CLI';               Id = 'OpenAI.Codex';                  Cmd = 'codex' },
+    @{ Key = 'agy';             G = 4; Name = 'Antigravity CLI (agy)';   Id = 'Google.AntigravityCLI';         Cmd = 'agy' }
 )
 $GROUPS = [ordered]@{
-    '1' = 'Terminal dep + tien: PowerShell 7 (neu ban cu da cai), Windows Terminal, Starship, Nerd Font, Clink cho CMD, fzf, zoxide'
-    '2' = 'Tim kiem / xem file: ripgrep, fd, bat, eza, jq, lazygit, delta, btop, gh'
-    '3' = 'Lap trinh backend: Git, Node (fnm), Python (uv), Neovim, Antigravity IDE, Docker (hoi rieng)'
-    '4' = 'Coding agent: Claude Code, Codex CLI, Antigravity CLI (agy)'
+    '1' = 'Terminal & giao dien'
+    '2' = 'Tim kiem & xem file'
+    '3' = 'Lap trinh'
+    '4' = 'Coding agent'
 }
 
 function Say($msg, $color = 'Cyan') { Write-Host "`n>> $msg" -ForegroundColor $color }
-function Refresh-Path { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + (Join-Path $env:USERPROFILE '.local\bin') }
-function Has($c) { [bool](Get-Command $c -CommandType Application -ErrorAction SilentlyContinue) }
 
-# winget: tim ca khi PATH thieu (Windows ban Trung / may moi chua dang ky App Installer)
 function Find-Winget {
     if ($script:WG) { return $script:WG }
     $c = Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
@@ -85,30 +78,20 @@ function winget {
     $global:LASTEXITCODE = 1
     if (-not $script:WGWarned) {
         $script:WGWarned = $true
-        Say 'Khong tim thay winget. Mo Microsoft Store, tim "App Installer" -> Cai dat/Cap nhat, roi chay lai file nay.' 'Red'
+        Say 'Khong tim thay winget. Mo Microsoft Store, tim "App Installer" -> Cai dat/Cap nhat, roi chay lai.' 'Red'
     }
 }
 
-# Ghi / xoa khoi cau hinh co danh dau (chay lai bao nhieu lan cung chi co 1 khoi)
 function Remove-Block($text) {
     $pat = '(?s)(\r?\n)*' + [regex]::Escape($MARK_A) + '.*?' + [regex]::Escape($MARK_B) + '(\r?\n)?'
     return [regex]::Replace($text, $pat, "`r`n")
-}
-function Set-Block($file, $content) {
-    New-Item -ItemType Directory -Force -Path (Split-Path $file) | Out-Null
-    $old = ''
-    if (Test-Path $file) { $old = [IO.File]::ReadAllText($file); Copy-Item $file "$file.bak-wisjoy" -Force }
-    $rest = (Remove-Block $old).Trim()
-    $new = $MARK_A + "`r`n" + $content.Trim() + "`r`n" + $MARK_B + "`r`n"
-    if ($rest) { $new = $rest + "`r`n`r`n" + $new }
-    [IO.File]::WriteAllText($file, $new, $utf8)
 }
 function Clear-Block($file) {
     if (-not (Test-Path $file)) { return $false }
     $old = [IO.File]::ReadAllText($file)
     if ($old -notmatch [regex]::Escape($MARK_A)) { return $false }
     $rest = (Remove-Block $old).Trim()
-    if ($rest) { [IO.File]::WriteAllText($file, $rest + "`r`n", $utf8) } else { Remove-Item $file -Force }
+    if ($rest) { [IO.File]::WriteAllText($file, $rest + "`r`n", $utf8Bom) } else { Remove-Item $file -Force }
     return $true
 }
 function Find-Clink {
@@ -122,148 +105,80 @@ function Find-Clink {
     return $null
 }
 
-$PROFILE_TEXT = @'
-# Tao boi Install_DongLenh.bat. Chay lai file do se ghi de khoi nay.
-# Muon them cau hinh rieng thi viet BEN NGOAI khoi (truoc dong >>> hoac sau dong <<<).
-function _has($c) { [bool](Get-Command $c -CommandType Application -ErrorAction SilentlyContinue) }
-$env:Path += ';' + (Join-Path $env:USERPROFILE '.local\bin')
-
-# Goi y lenh theo lich su (mui ten phai de nhan), Tab hien menu, mui ten len/xuong tim theo chu da go
-if (Get-Module -ListAvailable PSReadLine) {
-    Import-Module PSReadLine -ErrorAction SilentlyContinue
-    if ((Get-Module PSReadLine).Version -ge [version]'2.2.0') {
-        Set-PSReadLineOption -PredictionSource History -PredictionViewStyle InlineView
-    }
-    Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete
-    Set-PSReadLineKeyHandler -Key UpArrow -Function HistorySearchBackward
-    Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward
-}
-
-if (_has fnm)      { fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression }
-if (_has zoxide)   { Invoke-Expression (& { (zoxide init powershell | Out-String) }) }
-if (_has starship) { Invoke-Expression (& starship init powershell) }
-if ((_has fzf) -and (Get-Module -ListAvailable PSFzf)) {
-    Import-Module PSFzf
-    Set-PsFzfOption -PSReadlineChordProvider 'Ctrl+t' -PSReadlineChordReverseHistory 'Ctrl+r'
-}
-
-# ---- Xem file ----
-if (_has eza) {
-    Remove-Item Alias:ls -Force -ErrorAction SilentlyContinue
-    function ls { eza --icons --group-directories-first @args }
-    function ll { eza -la --icons --git --group-directories-first @args }
-    function lt { eza --tree --level=2 --icons --git-ignore @args }
-} else {
-    function ll { Get-ChildItem -Force @args }
-}
-function .. { Set-Location .. }
-function ... { Set-Location ..\.. }
-function mkcd($p) { New-Item -ItemType Directory -Force -Path $p | Out-Null; Set-Location $p }
-function touch($p) { if (Test-Path $p) { (Get-Item $p).LastWriteTime = Get-Date } else { New-Item -ItemType File -Path $p | Out-Null } }
-function which($c) { Get-Command $c -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source }
-function reload { . $PROFILE.CurrentUserAllHosts }
-
-# ---- Git ----
-function g { git @args }
-function gs { git status -sb @args }
-function gd { git diff @args }
-function glog { git log --oneline --graph --decorate -20 @args }
-function lg { lazygit @args }
-
-# ---- Coding agent ----
-function cl { claude @args }
-function clr { claude --resume @args }
-function cx { codex @args }
-
-function tips {
-    $t = @(
-        '',
-        '  XEM FILE       ls / ll / lt      danh sach, chi tiet + git, dang cay',
-        '                 bat file          xem file co to mau',
-        '  DI CHUYEN      z ten             nhay toi thu muc hay vao (vd: z proj)',
-        '                 zi                chon thu muc bang danh sach',
-        '                 .. / ... / mkcd   len 1 cap / 2 cap / tao va vao thu muc',
-        '  TIM KIEM       rg chu            tim chu trong toan bo code',
-        '                 fd ten            tim file theo ten',
-        '                 Ctrl+R / Ctrl+T   tim lenh cu / tim file (fzf)',
-        '                 mui ten phai      nhan goi y lenh mo mo',
-        '  GIT            g / gs / gd       git / status gon / diff',
-        '                 glog / lg         lich su dang cay / lazygit',
-        '  AGENT          cl / clr          claude / mo lai phien cu',
-        '                 cx / agy          codex / antigravity',
-        '  KHAC           btop / jq / which / touch / reload',
-        ''
-    )
-    $t | ForEach-Object { Write-Host $_ }
-}
-'@
-
-$CLINK_STARSHIP = @'
--- Tao boi Install_DongLenh.bat: prompt Starship cho CMD
-if os.getenv("WISJOY_NO_STARSHIP") == nil then
-  local f = io.popen("starship init cmd")
-  if f then
-    local s = f:read("*a")
-    f:close()
-    if s and #s > 0 then load(s)() end
-  end
-end
-'@
-
-$CLINK_ALIASES = @'
--- Tao boi Install_DongLenh.bat: lenh tat cho CMD, giong PowerShell
-local a = {
-  ls   = "eza --icons --group-directories-first $*",
-  ll   = "eza -la --icons --git --group-directories-first $*",
-  lt   = "eza --tree --level=2 --icons --git-ignore $*",
-  [".."]  = "cd ..",
-  ["..."] = "cd ..\\..",
-  g    = "git $*",
-  gs   = "git status -sb $*",
-  gd   = "git diff $*",
-  glog = "git log --oneline --graph --decorate -20 $*",
-  lg   = "lazygit $*",
-  cl   = "claude $*",
-  clr  = "claude --resume $*",
-  cx   = "codex $*",
-  which = "where $*",
-}
-if os.setalias then
-  for k, v in pairs(a) do os.setalias(k, v) end
-end
-'@
-
 # ======================================================================
-#  GO CAU HINH (luon lam) + GO PHAN MEM (hoi truoc)
+#  GO CAU HINH + GO PHAN MEM DA CHON
 # ======================================================================
 Write-Host ''
 Write-Host '  GO CONG CU DONG LENH (Windows)' -ForegroundColor Cyan
 
-Say 'Xoa cau hinh da them (giu nguyen phan ban tu viet)'
-foreach ($f in ($PROFILES + $OLD_PROFILES)) { if (Clear-Block $f) { Write-Host "   Profile: da xoa khoi wisjoy trong $f" } }
-foreach ($n in $CLINK_FILES) { $p = Join-Path $CLINK_DIR $n; if (Test-Path $p) { Remove-Item $p -Force; Write-Host "   Clink: xoa $n" } }
-if (Get-Command git -ErrorAction SilentlyContinue) {
-    if ((git config --global core.pager) -eq 'delta') {
-        git config --global --unset core.pager
-        git config --global --unset interactive.diffFilter
-        git config --global --unset delta.navigate
-        Write-Host '   Git: bo delta, tro ve diff mac dinh'
+$doConfig = ($env:WJ_CONFIGURE -ne '0')
+if ($doConfig) {
+    Say 'Xoa cau hinh da them (giu nguyen phan ban tu viet)'
+    foreach ($f in ($PROFILES + $OLD_PROFILES)) { if (Clear-Block $f) { Write-Host "   Profile: da xoa khoi wisjoy trong $f" } }
+    foreach ($n in $CLINK_FILES) { $p = Join-Path $CLINK_DIR $n; if (Test-Path $p) { Remove-Item $p -Force; Write-Host "   Clink: xoa $n" } }
+    if (Get-Command git -ErrorAction SilentlyContinue) {
+        if ((git config --global core.pager) -eq 'delta') {
+            git config --global --unset core.pager
+            git config --global --unset interactive.diffFilter
+            git config --global --unset delta.navigate
+            Write-Host '   Git: bo delta, tro ve diff mac dinh'
+        }
     }
 }
 
-Write-Host ''
-Write-Host '  Go luon phan mem? Chon nhom (vd: 2 4), Enter = KHONG go gi:'
-foreach ($k in $GROUPS.Keys) { Write-Host ("   {0}. {1}" -f $k, $GROUPS[$k]) }
-$pick = $env:WJ_GROUPS
-if (-not $pick) { $pick = Read-Host '  Nhom' }
-$sel = @($pick -split '[^1-4]+' | Where-Object { $_ })
-if ($sel.Count -gt 0) {
+$selectedPkgs = @()
+$explicitItems = $false
+if ($env:WJ_ITEMS) {
+    $explicitItems = $true
+    if ($env:WJ_ITEMS -ne 'none') {
+        $wanted = @($env:WJ_ITEMS -split '[,;\s]+' | Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() })
+        foreach ($p in $PKGS) {
+            if ($wanted -contains $p.Key) { $selectedPkgs += $p }
+        }
+    }
+} elseif ($env:WJ_GROUPS) {
+    $sel = @($env:WJ_GROUPS -split '[^1-4]+' | Where-Object { $_ })
+    foreach ($p in ($PKGS | Where-Object { $sel -contains "$($_.G)" })) { $selectedPkgs += $p }
+} else {
+    Write-Host ''
+    Write-Host '  Go luon phan mem? Chon so (vd: 1 4 8), Enter = KHONG go gi:'
+    $lastG = ''
+    for ($i = 0; $i -lt $PKGS.Count; $i++) {
+        $p = $PKGS[$i]
+        if ("$($p.G)" -ne $lastG) {
+            $lastG = "$($p.G)"
+            Write-Host ("`n  -- {0} --" -f $GROUPS[$lastG]) -ForegroundColor Yellow
+        }
+        Write-Host ("   {0,2}. {1}" -f ($i + 1), $p.Name)
+    }
+    $pick = Read-Host "`n  Chon so (vd: 1 4 8, 1-5), Enter = khong go phan mem"
+    if ($pick.Trim()) {
+        $explicitItems = $true
+        $chosenIdx = @{}
+        foreach ($tok in ($pick -split '[,;\s]+' | Where-Object { $_ })) {
+            if ($tok -match '^(\d+)-(\d+)$') {
+                $a = [int]$Matches[1]; $b = [int]$Matches[2]
+                for ($n = $a; $n -le $b; $n++) {
+                    if ($n -ge 1 -and $n -le $PKGS.Count) { $chosenIdx[$n - 1] = $true }
+                }
+            } elseif ($tok -match '^\d+$') {
+                $n = [int]$tok
+                if ($n -ge 1 -and $n -le $PKGS.Count) { $chosenIdx[$n - 1] = $true }
+            }
+        }
+        for ($i = 0; $i -lt $PKGS.Count; $i++) {
+            if ($chosenIdx[$i]) { $selectedPkgs += $PKGS[$i] }
+        }
+    }
+}
+
+if ($selectedPkgs.Count -gt 0) {
     $keep = @('Git.Git', 'Microsoft.WindowsTerminal', 'Microsoft.PowerShell')
     $done = @{}
-    foreach ($p in ($PKGS | Where-Object { $sel -contains "$($_.G)" })) {
+    foreach ($p in $selectedPkgs) {
         if ($done[$p.Id]) { continue }
         $done[$p.Id] = $true
-        if ($keep -contains $p.Id) {
+        if (-not $explicitItems -and ($keep -contains $p.Id)) {
             $a = Read-Host ("   Go ca {0}? Nhieu phan mem khac can no. (y/N)" -f $p.Name)
             if ($a -notmatch '^[yY]') { continue }
         }

@@ -3,6 +3,11 @@
 What changed for your projects and for you, newest first, a few lines per version. `wj init` shows the entries
 newer than the kit a project was set up with.
 
+## 0.2.22
+- Interactive checkbox picker (`pickChecklist`) for `wj apps install`, `wj apps update`, `wj tools install cli`, and `wj tools uninstall cli`: move with arrows, press Space to tick multiple individual apps or CLI tools (no longer bundled into fixed groups), then press Enter once to run everything together. Added `-items` flag (including `shell-config` for config-only updates).
+- Windows CLI setup (`wj tools install cli`) targets built-in Windows PowerShell 5.1 only (no PowerShell 7 needed) with fixes for PS 5.1: TLS 1.2 enabled in scripts and `install.cmd`, UTF-8 BOM profiles, UTF-8 console encoding, automatic `PSReadLine >= 2.2` and `PSFzf` installation, Starship initialized before zoxide, safer Clink/Windows Terminal config, and PS 5.1 parser validation in CI.
+- Komorebi window-manager setup (`whkdrc`): `Alt+Enter` opens Windows Terminal normally (non-admin), and `Alt+Shift+Enter` opens Windows Terminal as Administrator.
+
 ## 0.2.21
 - `wj init` and `wj init -update` install the guard and the plan worker as Node scripts in `.tools/guard/guard.mjs`
   and `.tools/plan/plan-worker.mjs`. A machine without `wj` can run them with `node`.

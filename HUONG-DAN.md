@@ -21,7 +21,7 @@ Ban tai mot file executable, khong can cai Go hay Node de mo tool.
 Mo **CMD**, dan mot lenh nay:
 
 ```bat
-powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm 'https://github.com/wisjoycomm/wj/releases/latest/download/install.ps1')))"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; & ([scriptblock]::Create((irm 'https://github.com/wisjoycomm/wj/releases/latest/download/install.ps1')))"
 ```
 
 Tool tu tai ban release, kiem tra SHA-256 va cai vao PATH. Cai xong KHONG tu mo: ai can thi go `wj` (muon mo ngay thi them `-RunSetup` vao cuoi lenh).
@@ -181,21 +181,24 @@ wj tools list
 wj tools install cli
 ```
 
+Chạy `wj tools install cli` (hoặc `wj apps install`) sẽ mở danh sách **tick chọn riêng từng mục** (`↑↓` di chuyển, `Space` tick/bỏ tick nhiều mục, `a` chọn nhanh, `g` chọn cả nhóm, `Enter` cài 1 thể). Không bị gộp cả nhóm như trước.
+
 | Nhom | Cong cu |
 | --- | --- |
-| 1 | Terminal, Starship, Nerd Font, fzf, zoxide; Windows co Windows Terminal (mo Windows PowerShell co san), Clink |
+| 1 | Terminal, Starship, Nerd Font, fzf, zoxide; Windows co Windows Terminal (mo Windows PowerShell 5.1 co san, khong cai PowerShell 7), Clink cho CMD |
 | 2 | rg, fd, bat, eza, jq, lazygit, delta, btop, gh |
-| 3 | Git, fnm/Node, uv/Python, Neovim, Antigravity IDE; Docker hoi rieng |
+| 3 | Git, fnm/Node, uv/Python, Neovim, Antigravity IDE, Docker |
 | 4 | Claude Code, Codex CLI, Antigravity CLI |
 
-Chon san nhom:
+Chon san tung cong cu (hoac theo nhom):
 
 ```powershell
+wj tools install cli -items wt,starship,rg,git
+wj tools install cli -items shell-config      # chi cap nhat cau hinh PowerShell 5 / CMD
 wj tools install cli -groups 1,2,4
 ```
 
-Tool bo qua ung dung da co, them khoi cau hinh shell co danh dau, alias, prompt,
-font va mot so mac dinh Git. Mo terminal moi sau khi cai de nhan PATH/profile.
+Tool bo qua ung dung da co, them khoi cau hinh shell co danh dau (tren Windows toi uu cho **Windows PowerShell 5.1**: UTF-8, profile co BOM, nang cap PSReadLine >= 2.2 cho goi y lenh mo, PSFzf, Starship truoc zoxide, Clink cho CMD va Windows Terminal). Mo terminal moi sau khi cai de nhan PATH/profile.
 
 Quan ly cua so:
 
