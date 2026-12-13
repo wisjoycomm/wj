@@ -3,6 +3,10 @@
 What changed for your projects and for you, newest first, a few lines per version. `wj init` shows the entries
 newer than the kit a project was set up with.
 
+## 0.2.24
+- Fixed inline command suggestions (autosuggest) on Windows: `install-cli.ps1` now upgrades `NuGet` and `PowerShellGet` first, then installs `PSReadLine >= 2.2` and `PSFzf` in a fresh `powershell.exe -EncodedCommand` process (avoiding inbox `PowerShellGet 1.0.0.1` missing `-AllowClobber`/`-SkipPublisherCheck`), and enables Clink `autosuggest.enable`, `autosuggest.strategy`, and `clink.colorize_input` for CMD.
+- Fixed `Alt+Enter` triggering Windows Terminal fullscreen instead of opening a new terminal: `reloadWhkdIfRunning` (`shell.go`) and Komorebi `Alt+Shift+C` (`install-wm.ps1`) now launch `whkd` detached via `Start-Process whkd -WindowStyle Hidden`, and `install-cli.ps1` unbinds Windows Terminal's default `alt+enter` fullscreen shortcut (`F11` still toggles fullscreen).
+
 ## 0.2.23
 - Added `wj net` (Windows Network & Stability Optimizer): read-only `diagnose`/`verify`, safe default `optimize` with persistent backup at `~/.wj/network-backup.json`, optional flags (`-doh`, `-clean-temp`, `-disable-rsc`, `-disable-fast-startup`, `-disable-startup`), `-dry-run`, `-json` for scripts/agents, and `revert`.
 - Simplified Menu 1 (`Ứng dụng & môi trường`) to only two items: **Cài đặt** and **Gỡ cài đặt**, each opening a unified checkbox checklist covering AI/coding apps (no duplicates), CLI tools, shell/WM/WSL/network setup and uninstall/revert actions.
