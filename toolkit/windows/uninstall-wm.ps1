@@ -445,6 +445,11 @@ function Apply-Monitors($barHeight) {
 function Write-Keys {
     Backup $whkdrc
     New-Item -ItemType Directory -Force -Path (Split-Path $whkdrc) | Out-Null
+$targetShell = if ($env:WJ_SHELL -eq 'cmd') { 'cmd' } else { 'powershell' }
+$shellGuid = if ($targetShell -eq 'cmd') { '{0caa0dad-35be-5f56-a8ff-afceeeaa6101}' } else { '{61c54bbd-c2c6-5271-96e7-009a87ff44bf}' }
+$shellFallback = if ($targetShell -eq 'cmd') { 'cmd' } else { 'powershell' }
+$termNormal = 'start "" wt -p ' + $shellGuid
+$termAdmin = 'start /b "" powershell -NoProfile -WindowStyle Hidden -Command "if (Get-Command wt -ErrorAction SilentlyContinue) { Start-Process wt -ArgumentList ''-p'',''' + $shellGuid + ''' -Verb RunAs -ErrorAction SilentlyContinue } else { Start-Process ' + $shellFallback + ' -Verb RunAs -ErrorAction SilentlyContinue }"'
 $restart = 'komorebic stop --whkd --bar & ping -n 3 127.0.0.1 >nul & start "" powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%USERPROFILE%\.config\komorebi-extras\komorebi-start.ps1"'
 $k = @"
 .shell cmd
@@ -459,8 +464,8 @@ $k = @"
 
 # ---- Mo ung dung ----
 # i3: `$mod+Return = terminal (thuong), `$mod+Shift+Return = terminal (Admin)
-alt + return            : start wt
-alt + shift + return    : start /b "" powershell -NoProfile -WindowStyle Hidden -Command "if (Get-Command wt -ErrorAction SilentlyContinue) { Start-Process wt -Verb RunAs -ErrorAction SilentlyContinue } else { Start-Process powershell -Verb RunAs -ErrorAction SilentlyContinue }"
+alt + return            : $termNormal
+alt + shift + return    : $termAdmin
 # i3: `$mod+d = dmenu  -> dat phim Alt+D cho PowerToys Command Palette (xem huong dan)
 # Alt+Shift+D = hop Run cua Windows (giong dmenu_run)
 alt + shift + d         : explorer shell:::{2559a1f8-21d7-11d4-bdaf-00c04f60b9f0}

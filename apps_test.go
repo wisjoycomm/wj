@@ -140,9 +140,9 @@ func TestMenuReturnsAfterReadOnlyOperationsWithoutNetwork(t *testing.T) {
 	http.DefaultTransport = r
 	t.Cleanup(func() { http.DefaultTransport = previous })
 	var out bytes.Buffer
-	// App status, configuration guidance, cancelled toolkit menu, help, invalid choice, exit.
+	// Unified install checklist skipped, agent config guidance directly via menu 3, help, invalid choice, exit.
 	// Never choose menu items that install software: tests must not change the machine.
-	err := mainMenu(strings.NewReader("1\n2\n\n0\n3\n2\n1\ncursor\n0\n0\n1\n0\nh\ninvalid\n0\n"), &out)
+	err := mainMenu(strings.NewReader("1\n1\n\n0\n3\n1\ncursor\n0\n1\n0\nh\ninvalid\n0\n"), &out)
 	if err != nil || r.calls != 0 {
 		t.Fatal(err, r.calls)
 	}
@@ -169,15 +169,13 @@ func TestSubMenuRunsChoiceAndGoesBack(t *testing.T) {
 	}
 }
 
-func TestMenuReachesTokenTable(t *testing.T) {
-	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	t.Setenv("CODEX_HOME", t.TempDir())
+func TestMenuThreeOpensAgentConfigDirectly(t *testing.T) {
 	var out bytes.Buffer
-	if err := mainMenu(strings.NewReader("3\n1\n1\n0\n0\n0\n"), &out); err != nil {
+	if err := mainMenu(strings.NewReader("3\n0\n0\n"), &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Token hôm nay") || !strings.Contains(out.String(), "wj overlay") {
-		t.Errorf("out:\n%s", out.String())
+	if !strings.Contains(out.String(), "Kết nối và cấu hình agent") || strings.Contains(out.String(), "Xem token mọi project") {
+		t.Errorf("menu 3 should go straight to agent config:\n%s", out.String())
 	}
 }
 
@@ -290,12 +288,12 @@ func TestReplaceRunningExecutable(t *testing.T) {
 
 func TestMenuZeroGoesBackOneLevel(t *testing.T) {
 	var out bytes.Buffer
-	// Main > AI Agent > agent settings, then 0 three times, one level each.
-	if err := mainMenu(strings.NewReader("3\n2\n0\n0\n0\n"), &out); err != nil {
+	// Main > Agent config (3) > mitmproxy menu (7), then 0 three times, one level each.
+	if err := mainMenu(strings.NewReader("3\n7\n0\n0\n0\n"), &out); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Count(out.String(), "Chọn [0-2]"); got != 2 {
-		t.Errorf("AI Agent shown %d times, want 2:\n%s", got, out.String())
+	if got := strings.Count(out.String(), "Chọn [0-7]"); got != 2 {
+		t.Errorf("agent config shown %d times, want 2:\n%s", got, out.String())
 	}
 	if got := strings.Count(out.String(), menuPrompt); got != 2 {
 		t.Errorf("main menu shown %d times, want 2:\n%s", got, out.String())

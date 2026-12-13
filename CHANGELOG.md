@@ -3,6 +3,12 @@
 What changed for your projects and for you, newest first, a few lines per version. `wj init` shows the entries
 newer than the kit a project was set up with.
 
+## 0.2.23
+- Added `wj net` (Windows Network & Stability Optimizer): read-only `diagnose`/`verify`, safe default `optimize` with persistent backup at `~/.wj/network-backup.json`, optional flags (`-doh`, `-clean-temp`, `-disable-rsc`, `-disable-fast-startup`, `-disable-startup`), `-dry-run`, `-json` for scripts/agents, and `revert`.
+- Simplified Menu 1 (`Ứng dụng & môi trường`) to only two items: **Cài đặt** and **Gỡ cài đặt**, each opening a unified checkbox checklist covering AI/coding apps (no duplicates), CLI tools, shell/WM/WSL/network setup and uninstall/revert actions.
+- Added persistent default Windows shell selection (`PowerShell 5` vs `CMD`, via Menu 1 or `wj tools shell powershell|cmd`) that syncs immediately to Windows Terminal (`defaultProfile`) and Komorebi (`whkdrc` `Alt+Enter` normal and `Alt+Shift+Enter` Admin).
+- Menu 3 now opens `Kết nối và cấu hình agent` directly without the intermediate token submenu (`wj usage` and `wj overlay` remain available from the CLI).
+
 ## 0.2.22
 - Interactive checkbox picker (`pickChecklist`) for `wj apps install`, `wj apps update`, `wj tools install cli`, and `wj tools uninstall cli`: move with arrows, press Space to tick multiple individual apps or CLI tools (no longer bundled into fixed groups), then press Enter once to run everything together. Added `-items` flag (including `shell-config` for config-only updates).
 - Windows CLI setup (`wj tools install cli`) targets built-in Windows PowerShell 5.1 only (no PowerShell 7 needed) with fixes for PS 5.1: TLS 1.2 enabled in scripts and `install.cmd`, UTF-8 BOM profiles, UTF-8 console encoding, automatic `PSReadLine >= 2.2` and `PSFzf` installation, Starship initialized before zoxide, safer Clink/Windows Terminal config, and PS 5.1 parser validation in CI.

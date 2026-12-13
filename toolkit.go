@@ -34,6 +34,8 @@ func runApp(args []string, input io.Reader, out io.Writer) error {
 		return runCLI(args[1:], input, out)
 	case "tools":
 		return runToolkit(args[1:], input, out)
+	case "net", "network":
+		return runNet(args[1:], input, out)
 	case "proxy":
 		return runProxy(args[1:], input, out)
 	case "direct":
@@ -87,7 +89,7 @@ func runApp(args []string, input io.Reader, out io.Writer) error {
 }
 
 // appCommands are the words runApp knows, for the "did you mean" of a typo.
-var appCommands = []string{"apps", "status", "configure", "update", "version", "auth", "tools", "proxy", "direct", "check",
+var appCommands = []string{"apps", "status", "configure", "update", "version", "auth", "tools", "net", "proxy", "direct", "check",
 	"doctor", "plan", "verify", "digest", "map", "trash", "guard", "init", "usage", "overlay", "models", "onboard", "help"}
 
 func unknownCommand(word string) error {
@@ -149,9 +151,9 @@ func menuAnswer(input io.Reader, out io.Writer, label string) string {
 const mainMenuText = `
 Wisjoy wj %s
 
-   1. Ứng dụng & môi trường (máy mới, ứng dụng, công cụ dòng lệnh)
+   1. Ứng dụng & môi trường (cài đặt, gỡ cài đặt, setup hệ thống)
    2. Setup project (rule, skill Orca)
-   3. AI Agent (kết nối, model, xem token, kiểm tra cấu hình)
+   3. Kết nối và cấu hình agent (gateway, model, kiểm tra cấu hình)
    4. Kiểm tra máy và project, sửa vấn đề (wj doctor)
    5. Cập nhật wj
 
@@ -204,24 +206,6 @@ func subMenu(title string, items []menuItem, input io.Reader, out io.Writer) err
 	}
 }
 
-func agentMenu(input io.Reader, out io.Writer) error {
-	return subMenu("AI Agent", []menuItem{
-		{"Xem token mọi project (wj usage, wj overlay)", func() error { return tokenMenu(input, out) }},
-		{"Kết nối và cấu hình agent (gateway, model, kiểm tra, đo qua mitmproxy)", func() error { return agentConfigMenu(input, out) }},
-	}, input, out)
-}
-
-func tokenMenu(input io.Reader, out io.Writer) error {
-	return subMenu("Xem token", []menuItem{
-		{"Theo ngày/tuần/tháng, từng session và worker tốn bao nhiêu, gõ lệnh để đổi kỳ (wj usage)", func() error { return runUsage(nil, input, out) }},
-		{"Overlay luôn nổi trên màn hình, cùng kỳ với wj usage (wj overlay)", func() error { return runApp([]string{"overlay"}, input, out) }},
-		{"Đóng overlay (wj overlay stop)", func() error { return runApp([]string{"overlay", "stop"}, input, out) }},
-		{"Bảng chi tiết 30 ngày, từng model trong mỗi project", func() error {
-			return runUsage([]string{"-since", "720h", "-by", "project-model"}, input, out)
-		}},
-	}, input, out)
-}
-
 func agentConfigMenu(input io.Reader, out io.Writer) error {
 	return subMenu("Kết nối và cấu hình agent", []menuItem{
 		{"Kết nối một agent (gateway, API key, đăng nhập)", func() error { return configureClient(nil, input, out) }},
@@ -235,18 +219,14 @@ func agentConfigMenu(input io.Reader, out io.Writer) error {
 }
 
 func appsMenu(input io.Reader, out io.Writer) error {
-	tool := func(args ...string) func() error {
-		return func() error { return runToolkit(args, input, out) }
+	title := "Ứng dụng & môi trường"
+	if runtime.GOOS == "windows" {
+		home, _ := os.UserHomeDir()
+		title = fmt.Sprintf("Ứng dụng & môi trường (shell mặc định: %s)", defaultShellLabel(loadDefaultShell(home)))
 	}
-	return subMenu("Ứng dụng & môi trường", []menuItem{
-		{"Cài máy mới (hỏi từng bước)", func() error { return onboard(input, out) }},
-		{"Cài thêm ứng dụng (tick chọn riêng từng app, cài 1 thể)", func() error { return appMenu("install", input, out) }},
-		{"Cập nhật ứng dụng (tick chọn riêng từng app)", func() error { return appMenu("update", input, out) }},
-		{"Cài công cụ dòng lệnh (tick chọn từng công cụ + cấu hình shell)", tool("install", "cli")},
-		{"Cài quản lý cửa sổ (không bắt buộc)", tool("install", "wm")},
-		{"Cài WSL2 + Ubuntu (Windows)", tool("install", "wsl")},
-		{"Gỡ công cụ dòng lệnh (tick chọn từng công cụ / cấu hình shell)", tool("uninstall", "cli")},
-		{"Gỡ quản lý cửa sổ", tool("uninstall", "wm")},
+	return subMenu(title, []menuItem{
+		{"Cài đặt (tick chọn ứng dụng, công cụ, setup & đổi shell mặc định)", func() error { return unifiedInstallMenu(input, out) }},
+		{"Gỡ cài đặt (tick chọn gỡ công cụ, cấu hình shell, quản lý cửa sổ, khôi phục mạng)", func() error { return unifiedUninstallMenu(input, out) }},
 	}, input, out)
 }
 
@@ -262,7 +242,7 @@ func mainMenu(input io.Reader, out io.Writer) error {
 		case "2":
 			err = initMenu(input, out)
 		case "3":
-			err = agentMenu(input, out)
+			err = agentConfigMenu(input, out)
 		case "4":
 			err = runDoctor(nil, input, out)
 		case "5":
@@ -394,8 +374,11 @@ func runToolkit(args []string, input io.Reader, out io.Writer) error {
 		toolkitList(out)
 		return nil
 	}
+	if args[0] == "shell" {
+		return runToolsShell(args[1:], input, out)
+	}
 	if len(args) < 2 {
-		return errors.New("cách dùng: wj tools install|uninstall cli|wm, install wsl [-items ID,ID] [-groups 1,2,4] [-dry-run]; xem: wj help tools")
+		return errors.New("cách dùng: wj tools install|uninstall cli|wm, install wsl, shell [powershell|cmd] [-items ID,ID] [-groups 1,2,4] [-shell powershell|cmd] [-dry-run]; xem: wj help tools")
 	}
 	action, module := args[0], args[1]
 	script, err := toolkitScript(runtime.GOOS, action, module)
@@ -406,6 +389,7 @@ func runToolkit(args []string, input io.Reader, out io.Writer) error {
 	flags.SetOutput(out)
 	groups := flags.String("groups", "", "CLI package groups, comma-separated: 1 terminal, 2 utilities, 3 development, 4 agents")
 	itemsFlag := flags.String("items", "", "individual CLI tool IDs, comma-separated (e.g. wt,starship,rg,git,shell-config); see wj tools list")
+	shellFlag := flags.String("shell", "", "default Windows shell: powershell or cmd (saved and applied to Windows Terminal & Komorebi)")
 	dry := flags.Bool("dry-run", false, "show the bundled action without running it")
 	if err := flags.Parse(args[2:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -430,6 +414,19 @@ func runToolkit(args []string, input io.Reader, out io.Writer) error {
 	for _, group := range selectedGroups {
 		if !contains([]string{"1", "2", "3", "4"}, group) {
 			return errors.New("-groups chỉ nhận các số 1,2,3,4 cách dấu phẩy")
+		}
+	}
+	if strings.TrimSpace(*shellFlag) != "" {
+		normShell, err := normalizeDefaultShell(*shellFlag)
+		if err != nil {
+			return err
+		}
+		if !*dry {
+			if home, err := os.UserHomeDir(); err == nil {
+				if err := saveDefaultShell(home, normShell); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	var selectedItems []string
@@ -508,6 +505,14 @@ func runToolkit(args []string, input io.Reader, out io.Writer) error {
 			return nil
 		}
 	}
+	return executeToolkitScript(action, module, useItemsMode, selectedGroups, selectedItems, configureShell, input, out)
+}
+
+func executeToolkitScript(action, module string, useItemsMode bool, selectedGroups, selectedItems []string, configureShell bool, input io.Reader, out io.Writer) error {
+	script, err := toolkitScript(runtime.GOOS, action, module)
+	if err != nil {
+		return err
+	}
 	data, err := bundledToolkit.ReadFile(script)
 	if err != nil {
 		return err
@@ -538,6 +543,8 @@ func runToolkit(args []string, input io.Reader, out io.Writer) error {
 			env = append(env, value)
 		}
 	}
+	home, _ := os.UserHomeDir()
+	env = append(env, "WJ_SHELL="+loadDefaultShell(home))
 	if useItemsMode {
 		itemsVal := "none"
 		if len(selectedItems) > 0 {

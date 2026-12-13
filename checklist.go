@@ -12,12 +12,13 @@ import (
 )
 
 type checkItem struct {
-	ID        string
-	Label     string
-	Note      string
-	Group     string
-	Checked   bool
-	Installed bool
+	ID           string
+	Label        string
+	Note         string
+	Group        string
+	Checked      bool
+	Installed    bool
+	NoBulkSelect bool // excluded from 'a' quick-select; still toggleable individually with Space
 }
 
 type checklistOptions struct {
@@ -112,10 +113,14 @@ func checklistLoop(keys keySource, out io.Writer, src []checkItem, opts checklis
 	}
 
 	toggleAll := func() {
-		// Prefer toggling the natural target subset first (uninstalled for install, installed for update/uninstall).
+		// Prefer toggling the natural target subset first (uninstalled for install, installed for update/uninstall),
+		// skipping items marked NoBulkSelect so optional/heavy setups are only ticked deliberately.
 		hasEligible := false
 		allEligibleChecked := true
 		for _, it := range items {
+			if it.NoBulkSelect {
+				continue
+			}
 			eligible := (opts.SelectMissingBy && !it.Installed) || (!opts.SelectMissingBy && it.Installed)
 			if eligible {
 				hasEligible = true
@@ -126,9 +131,31 @@ func checklistLoop(keys keySource, out io.Writer, src []checkItem, opts checklis
 		}
 		if hasEligible && !allEligibleChecked {
 			for i := range items {
+				if items[i].NoBulkSelect {
+					continue
+				}
 				eligible := (opts.SelectMissingBy && !items[i].Installed) || (!opts.SelectMissingBy && items[i].Installed)
 				if eligible {
 					items[i].Checked = true
+				}
+			}
+			return
+		}
+		allBulkChecked := true
+		hasBulk := false
+		for _, it := range items {
+			if it.NoBulkSelect {
+				continue
+			}
+			hasBulk = true
+			if !it.Checked {
+				allBulkChecked = false
+			}
+		}
+		if hasBulk {
+			for i := range items {
+				if !items[i].NoBulkSelect {
+					items[i].Checked = !allBulkChecked
 				}
 			}
 			return

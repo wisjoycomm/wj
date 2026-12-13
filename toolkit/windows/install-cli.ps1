@@ -468,7 +468,10 @@ if ((Get-PSRepository -Name PSGallery -ErrorAction SilentlyContinue).Installatio
         Write-Host '   CMD: Clink + Starship + alias (mo cua so CMD moi de thay)'
     }
 
-    # 5. Windows Terminal: font Nerd Font + mo Windows PowerShell 5.1 (co san) mac dinh
+    # 5. Windows Terminal: font Nerd Font + mo shell mac dinh (Windows PowerShell 5.1 hoac CMD theo WJ_SHELL)
+    $targetShell = if ($env:WJ_SHELL -eq 'cmd') { 'cmd' } else { 'powershell' }
+    $targetGuid = if ($targetShell -eq 'cmd') { '{0caa0dad-35be-5f56-a8ff-afceeeaa6101}' } else { '{61c54bbd-c2c6-5271-96e7-009a87ff44bf}' }
+    $targetLabel = if ($targetShell -eq 'cmd') { 'CMD (Command Prompt)' } else { 'Windows PowerShell 5.1' }
     $wtFiles = @(
         (Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json'),
         (Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe\LocalState\settings.json'),
@@ -489,16 +492,14 @@ if ((Get-PSRepository -Name PSGallery -ErrorAction SilentlyContinue).Installatio
         }
         if ($j.profiles.defaults.font.PSObject.Properties['face']) { $j.profiles.defaults.font.face = 'JetBrainsMono Nerd Font' }
         else { $j.profiles.defaults.font | Add-Member -NotePropertyName face -NotePropertyValue 'JetBrainsMono Nerd Font' }
-        # Mot bo PowerShell duy nhat: Windows PowerShell 5.1 co san
-        $winPsGuid = '{61c54bbd-c2c6-5271-96e7-009a87ff44bf}'
-        if (@($j.profiles.list | Where-Object { $_.guid -eq $winPsGuid }).Count -gt 0) {
-            if ($j.PSObject.Properties['defaultProfile']) { $j.defaultProfile = $winPsGuid }
-            else { $j | Add-Member -NotePropertyName defaultProfile -NotePropertyValue $winPsGuid }
+        if (@($j.profiles.list | Where-Object { $_.guid -eq $targetGuid }).Count -gt 0) {
+            if ($j.PSObject.Properties['defaultProfile']) { $j.defaultProfile = $targetGuid }
+            else { $j | Add-Member -NotePropertyName defaultProfile -NotePropertyValue $targetGuid }
         }
         [IO.File]::WriteAllText($p, ($j | ConvertTo-Json -Depth 50), $utf8)
         $wtDone = $true
     }
-    if ($wtDone) { Write-Host '   Windows Terminal: font JetBrainsMono Nerd Font, mo Windows PowerShell 5.1 mac dinh' }
+    if ($wtDone) { Write-Host ("   Windows Terminal: font JetBrainsMono Nerd Font, mo {0} mac dinh" -f $targetLabel) }
     elseif (Has wt) { Write-Host '   Windows Terminal: chua co file cai dat -> mo Windows Terminal 1 lan roi chay lai' -ForegroundColor Yellow }
 
     # 6. Git

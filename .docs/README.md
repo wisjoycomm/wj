@@ -8,6 +8,7 @@ Hoặc xem từng phần:
 | Phần | Dùng khi |
 |---|---|
 | [Cài máy mới](cai-may.md) | Máy mới, cần cài app và công cụ |
+| [Mạng Windows](mang.md) | Chẩn đoán, tối ưu độ ổn định mạng Windows (DNS, Wi-Fi, jitter) và khôi phục |
 | [Kết nối](ket-noi.md) | Nối Claude Code, Codex, OpenCode với gateway hoặc tài khoản |
 | [Model](model.md) | Lấy model từ gateway, dùng chéo model giữa các app |
 | [Token](token.md) | Xem token theo project và cả máy, bật overlay |
@@ -17,4 +18,4 @@ Hoặc xem từng phần:
 | [Phát hành](release.md) | Người bảo trì repo: phát hành bản wj mới bằng một lệnh |
 
 Trong terminal: `wj help`, hoặc `wj help claude`, `codex`, `models`, `usage`, `proxy`,
-`apps`, `tools`, `init`, `check`.
+`apps`, `tools`, `net`, `init`, `check`.
