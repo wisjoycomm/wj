@@ -71,7 +71,7 @@ func runApp(args []string, input io.Reader, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		return runFetch(args[1:], out, home)
+		return runFetch(args[1:], input, out, home)
 	case "models":
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -217,6 +217,17 @@ func agentConfigMenu(input io.Reader, out io.Writer) error {
 		{"Kết nối một agent (gateway, API key, đăng nhập)", func() error { return configureClient(nil, input, out) }},
 		{"Đổi sang kết nối Claude đã lưu", func() error { return pickProfile(input, out) }},
 		{"Cập nhật model mới nhất từ gateway và áp dụng vào tool (wj fetch)", func() error { return runApp([]string{"fetch"}, input, out) }},
+		{"Tự thêm / xoá model tay cho gateway (wj fetch add)", func() error {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return err
+			}
+			projectDir := ""
+			if cwd, err := os.Getwd(); err == nil {
+				projectDir = detectGatewayProjectRoot(cwd, home)
+			}
+			return manageCustomModelsMenu(input, out, home, projectDir)
+		}},
 		{"Thử model nào dùng được, tốn vài token (wj models test)", func() error { return runApp([]string{"models", "test"}, input, out) }},
 		{"Kiểm tra cấu hình các agent có khớp không (wj check)", func() error { return runCheck(nil, out) }},
 		{"Tự kiểm tra máy, báo và sửa vấn đề (wj doctor)", func() error { return runDoctor(nil, input, out) }},

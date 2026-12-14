@@ -3,6 +3,10 @@
 What changed for your projects and for you, newest first, a few lines per version. `wj init` shows the entries
 newer than the kit a project was set up with.
 
+## 0.2.26
+- Added manual gateway model support (`wj fetch add ID1,ID2`, `wj fetch remove ID1,ID2`, `wj fetch list`, flags `-add`/`-remove`/`-list`, and Menu 3 item 4) stored per gateway in `~/.wj/custom-models.json` (no credentials stored) for renamed/unlisted models not returned by `/v1/models`.
+- Automatically deduplicates manual models against `/v1/models`: entries already returned by the gateway are skipped/pruned on `wj fetch`, while unlisted manual models are merged and applied across Claude Code (including Claude-named models directly into `/model` and tier upgrades when verified), Codex CLI, OpenCode, and saved profiles.
+
 ## 0.2.25
 - Added `wj fetch` (also Menu 3 item 3) to fetch the latest gateway model list once per gateway and apply it across all connected tools: Claude Code (global and project `.claude/settings.local.json`), Codex CLI (`config.toml` + `wj-models.json`), OpenCode (global and untracked project `opencode.json`), and matching saved profiles (`~/.wj/profiles/*.json`).
 - Automatically upgrades pinned/default models to the newest version in the same family (and replaces models removed by the gateway while keeping hand-picked models that still exist), fills missing Claude tier env pins, and supports `-only claude,codex,opencode` and `-dry-run` (read-only preview with zero token probes).

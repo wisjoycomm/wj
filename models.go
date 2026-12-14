@@ -65,7 +65,11 @@ func probeClaudeModels(conn connectionProfile, ids []string) []string {
 // would break Claude Code never shows up. It returns how many rows were added
 // and how many were dropped.
 func setClaudePicker(root map[string]any, conn connectionProfile, ids []string, verify bool) (added, dropped int) {
-	rows := claudePickerRows(ids)
+	return setClaudePickerWithManual(root, conn, ids, nil, verify)
+}
+
+func setClaudePickerWithManual(root map[string]any, conn connectionProfile, gatewayIDs, manualIDs []string, verify bool) (added, dropped int) {
+	rows := claudePickerRows(gatewayIDs)
 	if verify && len(rows) > 0 {
 		extra := make([]string, len(rows))
 		for i, row := range rows {
@@ -83,6 +87,19 @@ func setClaudePicker(root map[string]any, conn connectionProfile, ids []string, 
 		}
 		dropped = len(rows) - len(kept)
 		rows = kept
+	}
+	seen := map[string]bool{}
+	for _, row := range rows {
+		if id, _ := row.(map[string]any)["model"].(string); id != "" {
+			seen[id] = true
+		}
+	}
+	for _, id := range manualIDs {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		rows = append(rows, map[string]any{"model": id, "label": id, "description": "Tự thêm tay qua wj fetch"})
 	}
 	if len(rows) == 0 {
 		delete(root, "modelPicker")
@@ -190,7 +207,7 @@ func pickerModelIDs(root map[string]any) []string {
 type modelTarget struct {
 	App   string
 	Conn  connectionProfile
-	Apply func(ids []string) (string, error)
+	Apply func(gatewayIDs, manualIDs []string) (string, error)
 }
 
 func gatewayTargets(home string) []modelTarget {
@@ -224,10 +241,11 @@ func claudeTargetAt(path, app string, dry bool) *modelTarget {
 		return nil
 	}
 	conn.NeutralHeaders = env["ANTHROPIC_CUSTOM_HEADERS"] == neutralHeaders
-	return &modelTarget{app, conn, func(ids []string) (string, error) {
+	return &modelTarget{app, conn, func(gatewayIDs, manualIDs []string) (string, error) {
+		allIDs := mergeUniqueIDs(gatewayIDs, manualIDs)
 		env["CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"] = "1"
-		added, dropped := setClaudePicker(root, conn, ids, !dry)
-		upgraded := upgradeClaudeTiersMode(root, env, conn, ids, !dry)
+		added, dropped := setClaudePickerWithManual(root, conn, gatewayIDs, manualIDs, !dry)
+		upgraded := upgradeClaudeTiersMode(root, env, conn, allIDs, !dry)
 		data, err := json.MarshalIndent(root, "", "  ")
 		if err != nil {
 			return "", err
@@ -235,9 +253,14 @@ func claudeTargetAt(path, app string, dry bool) *modelTarget {
 		if err = writeFile(path, string(data)+"\n", dry); err != nil {
 			return "", err
 		}
-		line := fmt.Sprintf("%d model; Claude tự hiện model Claude, thêm %d model khác đã thử chạy được vào /model", len(ids), added)
+		line := fmt.Sprintf("%d model; Claude tự hiện model Claude, thêm %d model vào /model", len(allIDs), added)
+		if len(manualIDs) > 0 {
+			line = fmt.Sprintf("%d model (gồm %d tự thêm tay); thêm %d model vào /model", len(allIDs), len(manualIDs), added)
+		} else if !dry {
+			line = fmt.Sprintf("%d model; Claude tự hiện model Claude, thêm %d model khác đã thử chạy được vào /model", len(allIDs), added)
+		}
 		if dry {
-			line = fmt.Sprintf("%d model; dự kiến thêm %d model khác vào /model (chưa thử /v1/messages)", len(ids), added)
+			line = fmt.Sprintf("%d model; dự kiến thêm %d model vào /model (chưa thử /v1/messages)", len(allIDs), added)
 		}
 		if dropped > 0 {
 			line += fmt.Sprintf("; bỏ %d model không chạy qua Claude Code", dropped)
@@ -269,7 +292,8 @@ func codexTargetWithDry(home string, dry bool) *modelTarget {
 	}
 	model, _ := doc["model"].(string)
 	prevIDs := readCodexCatalogIDs(home)
-	return &modelTarget{"codex", conn, func(ids []string) (string, error) {
+	return &modelTarget{"codex", conn, func(gatewayIDs, manualIDs []string) (string, error) {
+		ids := mergeUniqueIDs(gatewayIDs, manualIDs)
 		next, upgraded := upgradeGatewayModel(model, ids, "gpt")
 		if _, err := applyCodexModels(home, "gateway", conn.BaseURL, key, next, id, ids, dry); err != nil {
 			return "", err
@@ -351,7 +375,8 @@ func opencodeTargetIn(dir, app string, dry bool) *modelTarget {
 			prevIDs = append(prevIDs, k)
 		}
 	}
-	return &modelTarget{app, conn, func(ids []string) (string, error) {
+	return &modelTarget{app, conn, func(gatewayIDs, manualIDs []string) (string, error) {
+		ids := mergeUniqueIDs(gatewayIDs, manualIDs)
 		next, upgraded := upgradeGatewayModel(chosen, ids, "opus", "sonnet", "gpt")
 		ordered := prependModel(next, ids)
 		if _, err := applyOpenCodeIn(dir, conn.BaseURL, key, ordered, id, npm, dry); err != nil {

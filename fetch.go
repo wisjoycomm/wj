@@ -12,12 +12,20 @@ import (
 	"strings"
 )
 
-func runFetch(args []string, out io.Writer, home string) error {
+type fetchOptions struct {
+	Only    []string
+	Add     []string
+	Remove  []string
+	Dry     bool
+	Verbose bool
+}
+
+func runFetch(args []string, input io.Reader, out io.Writer, home string) error {
 	projectDir := ""
 	if cwd, err := os.Getwd(); err == nil {
 		projectDir = detectGatewayProjectRoot(cwd, home)
 	}
-	return runFetchIn(args, out, home, projectDir)
+	return runFetchIn(args, input, out, home, projectDir)
 }
 
 func detectGatewayProjectRoot(dir, home string) string {
@@ -35,10 +43,24 @@ func detectGatewayProjectRoot(dir, home string) string {
 	return root
 }
 
-func runFetchIn(args []string, out io.Writer, home, projectDir string) error {
+func runFetchIn(args []string, input io.Reader, out io.Writer, home, projectDir string) error {
+	sub := ""
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		switch strings.ToLower(args[0]) {
+		case "add", "remove", "rm", "del", "delete", "list":
+			sub = strings.ToLower(args[0])
+			args = args[1:]
+		default:
+			return errors.New("cách dùng: wj fetch [add ID1,ID2 | remove ID1,ID2 | list] [-add ID1,ID2] [-remove ID1,ID2] [-only claude,codex,opencode] [-dry-run]")
+		}
+	}
+
 	flags := flag.NewFlagSet("fetch", flag.ContinueOnError)
 	flags.SetOutput(out)
 	only := flags.String("only", "", "chỉ áp dụng cho các app này, cách nhau dấu phẩy: claude,codex,opencode")
+	addFlag := flags.String("add", "", "tự thêm model tay (cách nhau dấu phẩy); nếu gateway đã có sẽ tự bỏ trùng")
+	removeFlag := flags.String("remove", "", "xoá model đã thêm tay (cách nhau dấu phẩy)")
+	listFlag := flags.Bool("list", false, "xem danh sách model tự thêm tay (không gọi mạng)")
 	dry := flags.Bool("dry-run", false, "chỉ lấy danh sách model và xem trước thay đổi, không ghi file")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -46,30 +68,80 @@ func runFetchIn(args []string, out io.Writer, home, projectDir string) error {
 		}
 		return err
 	}
-	if flags.NArg() != 0 {
-		return errors.New("cách dùng: wj fetch [-only claude,codex,opencode] [-dry-run]")
-	}
+
 	filter := splitList(*only)
 	for _, app := range filter {
 		if !contains([]string{"claude", "codex", "opencode"}, app) {
 			return fmt.Errorf("app %q không hỗ trợ fetch gateway (chọn trong: claude, codex, opencode)", app)
 		}
 	}
-	return refreshGatewayModels(out, home, projectDir, filter, *dry, true)
+
+	addIDs := parseCustomModelIDs(*addFlag)
+	removeIDs := parseCustomModelIDs(*removeFlag)
+	posIDs := parseCustomModelIDs(strings.Join(flags.Args(), ","))
+
+	if sub == "list" || *listFlag {
+		if len(posIDs) > 0 || len(addIDs) > 0 || len(removeIDs) > 0 {
+			return errors.New("wj fetch list không đi kèm -add, -remove hoặc tên model")
+		}
+		return printCustomModels(home, out)
+	}
+
+	switch sub {
+	case "add":
+		if len(posIDs) == 0 && len(addIDs) == 0 {
+			return promptAndAddCustomModels(input, out, home, projectDir, filter, *dry)
+		}
+		addIDs = append(addIDs, posIDs...)
+	case "remove", "rm", "del", "delete":
+		if len(posIDs) == 0 && len(removeIDs) == 0 {
+			return promptAndRemoveCustomModels(input, out, home, projectDir, filter, *dry)
+		}
+		removeIDs = append(removeIDs, posIDs...)
+	default:
+		if len(posIDs) > 0 {
+			return errors.New("cách dùng: wj fetch [add ID1,ID2 | remove ID1,ID2 | list] [-add ID1,ID2] [-remove ID1,ID2] [-only claude,codex,opencode] [-dry-run]")
+		}
+	}
+
+	return refreshGatewayModelsWithOptions(out, home, projectDir, fetchOptions{
+		Only:    filter,
+		Add:     addIDs,
+		Remove:  removeIDs,
+		Dry:     *dry,
+		Verbose: true,
+	})
 }
 
 func refreshGatewayModels(out io.Writer, home, projectDir string, only []string, dry, verbose bool) error {
-	targets := collectGatewayTargets(home, projectDir, only, dry)
+	return refreshGatewayModelsWithOptions(out, home, projectDir, fetchOptions{
+		Only:    only,
+		Dry:     dry,
+		Verbose: verbose,
+	})
+}
+
+func refreshGatewayModelsWithOptions(out io.Writer, home, projectDir string, opts fetchOptions) error {
+	targets := collectGatewayTargets(home, projectDir, opts.Only, opts.Dry)
 	if len(targets) == 0 {
-		if len(only) > 0 {
-			return fmt.Errorf("không thấy app nào trong (%s) đang nối gateway; chạy: wj configure %s", strings.Join(only, ", "), only[0])
+		if len(opts.Only) > 0 {
+			return fmt.Errorf("không thấy app nào trong (%s) đang nối gateway; chạy: wj configure %s", strings.Join(opts.Only, ", "), opts.Only[0])
 		}
 		return errors.New("chưa có app nào nối gateway; chạy: wj configure claude hoặc wj configure codex")
 	}
 
+	customStore, err := loadCustomModels(home)
+	if err != nil {
+		return err
+	}
+	customChanged := false
+
 	type fetched struct {
-		ids []string
-		err error
+		gatewayIDs []string
+		manualIDs  []string
+		prunedDups []string
+		removed    []string
+		err        error
 	}
 	cache := map[string]fetched{}
 	printedGateway := map[string]bool{}
@@ -80,20 +152,50 @@ func refreshGatewayModels(out io.Writer, home, projectDir string, only []string,
 		key := gatewayCacheKey(target.Conn)
 		result, ok := cache[key]
 		if !ok {
-			result.ids, result.err = discoverModels(target.Conn)
+			result.gatewayIDs, result.err = discoverModels(target.Conn)
+			if result.err == nil {
+				var changed bool
+				result.manualIDs, result.prunedDups, result.removed, changed = reconcileCustomModels(
+					customStore[target.Conn.BaseURL],
+					opts.Add,
+					opts.Remove,
+					result.gatewayIDs,
+				)
+				if changed {
+					customChanged = true
+					if len(result.manualIDs) == 0 {
+						delete(customStore, target.Conn.BaseURL)
+					} else {
+						customStore[target.Conn.BaseURL] = result.manualIDs
+					}
+				}
+			}
 			cache[key] = result
 		}
 		if result.err == nil {
-			fetchedByKey[key] = result.ids
-			if verbose && !printedGateway[key] {
+			allIDs := mergeUniqueIDs(result.gatewayIDs, result.manualIDs)
+			fetchedByKey[key] = allIDs
+			if opts.Verbose && !printedGateway[key] {
 				printedGateway[key] = true
-				fmt.Fprintf(out, "Gateway %s: %d model (%s)\n", hostOf(target.Conn.BaseURL), len(result.ids), strings.Join(result.ids, ", "))
+				if len(result.manualIDs) > 0 {
+					fmt.Fprintf(out, "Gateway %s: %d model từ gateway + %d model tự thêm (%s)\n",
+						hostOf(target.Conn.BaseURL), len(result.gatewayIDs), len(result.manualIDs), strings.Join(allIDs, ", "))
+				} else {
+					fmt.Fprintf(out, "Gateway %s: %d model (%s)\n",
+						hostOf(target.Conn.BaseURL), len(result.gatewayIDs), strings.Join(result.gatewayIDs, ", "))
+				}
+				if len(result.prunedDups) > 0 {
+					fmt.Fprintf(out, "  bỏ trùng (đã có trên gateway): %s\n", strings.Join(result.prunedDups, ", "))
+				}
+				if len(result.removed) > 0 {
+					fmt.Fprintf(out, "  đã xoá model tự thêm: %s\n", strings.Join(result.removed, ", "))
+				}
 			}
 		}
 		line := ""
 		err := result.err
 		if err == nil {
-			line, err = target.Apply(result.ids)
+			line, err = target.Apply(result.gatewayIDs, result.manualIDs)
 		}
 		if err != nil {
 			failed++
@@ -107,15 +209,21 @@ func refreshGatewayModels(out io.Writer, home, projectDir string, only []string,
 		return errors.New("không lấy được danh sách model")
 	}
 
-	if len(only) == 0 || contains(only, "claude") {
-		if lines := refreshSavedGatewayProfiles(home, fetchedByKey, dry); len(lines) > 0 {
+	if customChanged {
+		if err := saveCustomModels(home, customStore, opts.Dry); err != nil {
+			return err
+		}
+	}
+
+	if len(opts.Only) == 0 || contains(opts.Only, "claude") {
+		if lines := refreshSavedGatewayProfiles(home, fetchedByKey, opts.Dry); len(lines) > 0 {
 			for _, line := range lines {
 				fmt.Fprintln(out, line)
 			}
 		}
 	}
 
-	if dry {
+	if opts.Dry {
 		fmt.Fprintln(out, "Dry run: chỉ xem trước, chưa ghi file cấu hình nào.")
 		return nil
 	}

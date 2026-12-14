@@ -14,13 +14,21 @@ có `claude` hay `gpt`. Tên trong các ví dụ ở đây chỉ để minh họ
 Gateway vừa thêm model thì chạy:
 
 ```text
-wj fetch                       cập nhật model mới nhất từ gateway và áp dụng vào mọi tool (gồm cấu hình project & profile đã lưu)
+wj fetch                       cập nhật model mới nhất từ gateway + gộp model tự thêm tay và áp dụng vào mọi tool
+wj fetch add ID1,ID2           tự thêm model tay (khi gateway chưa liệt kê trong /v1/models nhưng đổi tên dùng được)
+wj fetch remove ID1,ID2        xoá model đã thêm tay (bỏ tên để mở danh sách tick chọn)
+wj fetch list                  xem model tự thêm tay đã lưu (không gọi mạng)
 wj fetch -only claude,codex    chỉ áp dụng cho app chỉ định
 wj fetch -dry-run              xem danh sách model và thay đổi dự kiến, không ghi file
 wj models                      cùng cơ chế với wj fetch (bỏ qua cấu hình project)
 ```
 
 Lệnh dùng key đã lưu trong từng app và không hỏi lại key.
+
+**Tự thêm model tay (`wj fetch add`):** lưu theo từng gateway trong `~/.wj/custom-models.json` (không lưu key).
+- Nếu tên bạn thêm **đã trùng** với danh sách `/v1/models` của gateway thì tự bỏ trùng, không lưu lặp.
+- Nếu gateway **chưa liệt kê** thì lưu lại và gộp chung để áp dụng vào Claude Code (thêm thẳng vào `/model` kể cả tên có `claude`), Codex (`/model`), OpenCode và profile đã lưu.
+- Khi sau này gateway chính thức thêm model đó vào `/v1/models`, lần chạy `wj fetch` tiếp theo tự bỏ khỏi danh sách tay để không bị trùng.
 
 **Gateway có bản model mới** (vd thêm `cc/claude-opus-5-6` khi đang dùng `cc/claude-opus-5-5`, hoặc `cx/gpt-5.4` khi đang dùng `cx/gpt-5.3`):
 - **Claude Code:** chuyển Opus, Sonnet, Haiku, Fable và model của subagent sang bản mới nhất của từng dòng (và bổ sung dòng còn thiếu hoặc model cũ đã bị gateway bỏ), sau khi thử thấy bản đó chạy qua Claude Code. Model mặc định đang là bản cũ thì cũng chuyển theo; model bạn tự chọn (vd một model GPT) giữ nguyên. Bản mới chưa chạy được thì giữ bản cũ.

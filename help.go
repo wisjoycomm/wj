@@ -240,16 +240,21 @@ Chỉ tính được khi file phiên còn trên máy. Chưa có: Cursor (token n
 
 const helpModels = `MODEL TỪ GATEWAY
 
-  wj fetch                       lấy danh sách model mới nhất từ gateway và áp dụng vào
-                                 mọi app đang nối gateway (Claude, Codex, OpenCode, cả cấu
-                                 hình project và profile đã lưu); tự nâng model lên bản mới
-  wj fetch -only claude,codex    chỉ áp dụng cho app chỉ định
+  wj fetch                       lấy danh sách model mới nhất từ gateway + gộp model tự
+                                 thêm tay (trùng với gateway sẽ tự bỏ) và áp dụng vào mọi tool
+  wj fetch add ID1,ID2           tự thêm model tay (khi gateway không liệt kê nhưng đổi tên
+                                 được); trùng với gateway sẽ tự bỏ, chưa có sẽ lưu và áp dụng ngay
+  wj fetch remove ID1,ID2        xoá model đã thêm tay và áp dụng lại (bỏ ID để chọn bằng tick)
+  wj fetch list                  xem các model tự thêm tay đã lưu (không gọi mạng)
+  wj fetch -only claude,codex    chỉ áp dụng cho app chỉ định (dùng kèm add/remove được)
   wj fetch -dry-run              xem danh sách model và thay đổi dự kiến, không ghi file
   wj models                      lấy lại danh sách và cập nhật mọi app toàn máy
   wj models test                 gửi một câu ngắn có tool tới từng model, báo app nào dùng được
                                  (tốn vài token, hỏi trước; thêm -models ID1,ID2 để thử vài model)
 
 Tên model giữ nguyên theo danh sách gateway trả về; mỗi gateway đặt tên một kiểu.
+Model tự thêm tay được lưu theo từng gateway ở ~/.wj/custom-models.json (không lưu key):
+khi gateway chính thức thêm model đó vào /v1/models, lần chạy wj fetch sau sẽ tự dọn bản trùng.
 
 Tự động: wj configure, wj auth và -use-profile luôn lấy danh sách mới. Model Claude
 trong Claude Code còn tự cập nhật mỗi lần mở app. Khi gateway thêm model mới, chạy

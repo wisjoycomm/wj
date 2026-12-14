@@ -101,7 +101,7 @@ func TestFetchUpdatesAllToolsAndUpgradesNewestModels(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if err := runFetchIn(nil, &out, home, ""); err != nil {
+	if err := runFetchIn(nil, strings.NewReader(""), &out, home, ""); err != nil {
 		t.Fatal(err)
 	}
 	text := out.String()
@@ -192,7 +192,7 @@ func TestFetchReplacesRemovedGatewayModels(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if err := runFetchIn(nil, &out, home, ""); err != nil {
+	if err := runFetchIn(nil, strings.NewReader(""), &out, home, ""); err != nil {
 		t.Fatal(err)
 	}
 	codexDoc, err := readConfig(codexConfigPath(home))
@@ -231,7 +231,7 @@ func TestFetchOnlyFilterAndDryRun(t *testing.T) {
 
 	// Dry run must NOT write files and must NOT send /v1/messages probes.
 	var dryOut bytes.Buffer
-	if err := runFetchIn([]string{"-dry-run"}, &dryOut, home, ""); err != nil {
+	if err := runFetchIn([]string{"-dry-run"}, strings.NewReader(""), &dryOut, home, ""); err != nil {
 		t.Fatal(err)
 	}
 	if *msgCalls != 0 {
@@ -247,7 +247,7 @@ func TestFetchOnlyFilterAndDryRun(t *testing.T) {
 
 	// -only codex updates only Codex and leaves Claude untouched.
 	var onlyOut bytes.Buffer
-	if err := runFetchIn([]string{"-only", "codex"}, &onlyOut, home, ""); err != nil {
+	if err := runFetchIn([]string{"-only", "codex"}, strings.NewReader(""), &onlyOut, home, ""); err != nil {
 		t.Fatal(err)
 	}
 	codexDoc, _ = readConfig(codexConfigPath(home))
@@ -259,7 +259,7 @@ func TestFetchOnlyFilterAndDryRun(t *testing.T) {
 	}
 
 	// Invalid -only app rejected.
-	if err := runFetchIn([]string{"-only", "cursor"}, &onlyOut, home, ""); err == nil {
+	if err := runFetchIn([]string{"-only", "cursor"}, strings.NewReader(""), &onlyOut, home, ""); err == nil {
 		t.Error("expected error for unsupported -only app")
 	}
 }
@@ -290,7 +290,7 @@ func TestFetchUpdatesProjectScopedConfigs(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if err := runFetchIn(nil, &out, home, proj); err != nil {
+	if err := runFetchIn(nil, strings.NewReader(""), &out, home, proj); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "claude (project)") || !strings.Contains(out.String(), "opencode (project)") {
@@ -309,7 +309,7 @@ func TestFetchHelpAndMenuWiring(t *testing.T) {
 	if err := runApp([]string{"help", "fetch"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "wj fetch") {
+	if !strings.Contains(out.String(), "wj fetch add") {
 		t.Errorf("help fetch output:\n%s", out.String())
 	}
 
@@ -317,7 +317,194 @@ func TestFetchHelpAndMenuWiring(t *testing.T) {
 	if err := agentConfigMenu(strings.NewReader("0\n"), &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "(wj fetch)") {
-		t.Errorf("agentConfigMenu missing wj fetch:\n%s", out.String())
+	if !strings.Contains(out.String(), "(wj fetch)") || !strings.Contains(out.String(), "(wj fetch add)") {
+		t.Errorf("agentConfigMenu missing wj fetch entries:\n%s", out.String())
+	}
+}
+
+func TestFetchAddManualModelsAndAutoPruneDuplicates(t *testing.T) {
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+
+	savedVerify := verifyClaudeModels
+	verifyClaudeModels = probeClaudeModels
+	t.Cleanup(func() { verifyClaudeModels = savedVerify })
+
+	gatewayModels := []string{"cc/claude-opus-5-5", "cx/gpt-5.3"}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+testKey {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/models") {
+			type item struct {
+				ID string `json:"id"`
+			}
+			var data []item
+			for _, id := range gatewayModels {
+				data = append(data, item{ID: id})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/messages") {
+			fmt.Fprint(w, "event: message_start\ndata: {\"type\":\"message_start\"}\n\n")
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+
+	home := t.TempDir()
+	claudeInit, _ := json.Marshal(map[string]any{
+		"model": "cc/claude-opus-5-5",
+		"env": map[string]any{
+			"ANTHROPIC_BASE_URL":           server.URL,
+			"ANTHROPIC_AUTH_TOKEN":         testKey,
+			"ANTHROPIC_DEFAULT_OPUS_MODEL": "cc/claude-opus-5-5",
+		},
+	})
+	writeTestFile(t, claudeSettingsPath(home), string(claudeInit))
+	if _, err := applyCodexModels(home, "gateway", server.URL+"/v1", testKey, "cx/gpt-5.3", "gateway", []string{"cx/gpt-5.3"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := setupOpenCode(home, server.URL+"/v1", testKey, []string{"cx/gpt-5.3"}, "gateway", false); err != nil {
+		t.Fatal(err)
+	}
+
+	// Add 2 unlisted models + 1 duplicate already returned by gateway (cx/gpt-5.3).
+	var out bytes.Buffer
+	if err := runFetchIn([]string{"add", "cc/claude-opus-5-6,cx/gpt-5.3,cx/gpt-5.4"}, strings.NewReader(""), &out, home, ""); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	for _, want := range []string{
+		"2 model tự thêm",
+		"bỏ trùng (đã có trên gateway): cx/gpt-5.3",
+		"cc/claude-opus-5-5 → cc/claude-opus-5-6",
+		"cx/gpt-5.3 → cx/gpt-5.4",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("add output missing %q:\n%s", want, text)
+		}
+	}
+
+	// Custom store must keep only the 2 non-duplicate models.
+	store, err := loadCustomModels(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotManual := store[server.URL+"/v1"]
+	if len(gotManual) != 2 || gotManual[0] != "cc/claude-opus-5-6" || gotManual[1] != "cx/gpt-5.4" {
+		t.Fatalf("custom store = %v, want [cc/claude-opus-5-6 cx/gpt-5.4]", gotManual)
+	}
+
+	// Claude settings must include the manually added Claude-named model in /model picker AND upgrade opus pin.
+	var claudeGot struct {
+		Model       string            `json:"model"`
+		Env         map[string]string `json:"env"`
+		ModelPicker struct {
+			Options []struct {
+				Model string `json:"model"`
+			} `json:"options"`
+		} `json:"modelPicker"`
+	}
+	if err := json.Unmarshal([]byte(readText(t, claudeSettingsPath(home))), &claudeGot); err != nil {
+		t.Fatal(err)
+	}
+	if claudeGot.Model != "cc/claude-opus-5-6" || claudeGot.Env["ANTHROPIC_DEFAULT_OPUS_MODEL"] != "cc/claude-opus-5-6" {
+		t.Errorf("claude did not upgrade to manual opus: %+v", claudeGot)
+	}
+	var pickerIDs []string
+	for _, opt := range claudeGot.ModelPicker.Options {
+		pickerIDs = append(pickerIDs, opt.Model)
+	}
+	if !contains(pickerIDs, "cc/claude-opus-5-6") || !contains(pickerIDs, "cx/gpt-5.4") {
+		t.Errorf("claude picker missing manual models: %v", pickerIDs)
+	}
+
+	// Codex and OpenCode both receive the manual models and upgrade defaults.
+	codexDoc, _ := readConfig(codexConfigPath(home))
+	if codexDoc["model"] != "cx/gpt-5.4" {
+		t.Errorf("codex model = %v, want cx/gpt-5.4", codexDoc["model"])
+	}
+	if slugs := readCodexCatalogIDs(home); !contains(slugs, "cc/claude-opus-5-6") || !contains(slugs, "cx/gpt-5.4") || len(slugs) != 4 {
+		t.Errorf("codex catalog slugs = %v", slugs)
+	}
+	if oc := readText(t, filepath.Join(home, ".config", "opencode", "opencode.json")); !strings.Contains(oc, `"model": "gateway/cx/gpt-5.4"`) || !strings.Contains(oc, "cc/claude-opus-5-6") {
+		t.Errorf("opencode missing manual models:\n%s", oc)
+	}
+
+	// Now gateway officially adds cc/claude-opus-5-6 -> next `wj fetch` auto-prunes it from custom-models.json!
+	gatewayModels = []string{"cc/claude-opus-5-5", "cc/claude-opus-5-6", "cx/gpt-5.3"}
+	out.Reset()
+	if err := runFetchIn(nil, strings.NewReader(""), &out, home, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "bỏ trùng (đã có trên gateway): cc/claude-opus-5-6") {
+		t.Errorf("expected auto-prune message:\n%s", out.String())
+	}
+	store, err = loadCustomModels(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := store[server.URL+"/v1"]; len(got) != 1 || got[0] != "cx/gpt-5.4" {
+		t.Errorf("custom store after gateway caught up = %v, want [cx/gpt-5.4]", got)
+	}
+
+	// `wj fetch list` shows remaining manual model without network.
+	out.Reset()
+	if err := runFetchIn([]string{"list"}, strings.NewReader(""), &out, home, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "cx/gpt-5.4") {
+		t.Errorf("list output missing cx/gpt-5.4:\n%s", out.String())
+	}
+
+	// `wj fetch remove cx/gpt-5.4` removes it and cleans up custom-models.json.
+	out.Reset()
+	if err := runFetchIn([]string{"remove", "cx/gpt-5.4"}, strings.NewReader(""), &out, home, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "đã xoá model tự thêm: cx/gpt-5.4") {
+		t.Errorf("remove output:\n%s", out.String())
+	}
+	if _, err := os.Stat(customModelsPath(home)); !os.IsNotExist(err) {
+		t.Errorf("custom-models.json should be removed when empty, err=%v", err)
+	}
+	if slugs := readCodexCatalogIDs(home); contains(slugs, "cx/gpt-5.4") {
+		t.Errorf("codex catalog still has removed manual model: %v", slugs)
+	}
+}
+
+func TestFetchInteractiveAddAndDryRunManual(t *testing.T) {
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+
+	server, _ := fakeFetchGateway(t, []string{"cx/gpt-5.3"}, nil)
+	home := t.TempDir()
+	if _, err := applyCodexModels(home, "gateway", server.URL+"/v1", testKey, "cx/gpt-5.3", "gateway", []string{"cx/gpt-5.3"}, false); err != nil {
+		t.Fatal(err)
+	}
+
+	// Dry run -add must not persist custom-models.json or modify Codex config.
+	var out bytes.Buffer
+	if err := runFetchIn([]string{"-dry-run", "-add", "cx/gpt-5.5"}, strings.NewReader(""), &out, home, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(customModelsPath(home)); !os.IsNotExist(err) {
+		t.Errorf("dry-run wrote custom-models.json")
+	}
+
+	// Interactive `wj fetch add` reads model ID from input and applies it.
+	out.Reset()
+	if err := runFetchIn([]string{"add"}, strings.NewReader("cx/gpt-5.5\n"), &out, home, ""); err != nil {
+		t.Fatal(err)
+	}
+	codexDoc, _ := readConfig(codexConfigPath(home))
+	if codexDoc["model"] != "cx/gpt-5.5" {
+		t.Errorf("interactive add did not apply cx/gpt-5.5 to codex: %v", codexDoc["model"])
 	}
 }
