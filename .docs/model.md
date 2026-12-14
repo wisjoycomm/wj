@@ -14,20 +14,24 @@ có `claude` hay `gpt`. Tên trong các ví dụ ở đây chỉ để minh họ
 Gateway vừa thêm model thì chạy:
 
 ```text
-wj models
+wj fetch                       cập nhật model mới nhất từ gateway và áp dụng vào mọi tool (gồm cấu hình project & profile đã lưu)
+wj fetch -only claude,codex    chỉ áp dụng cho app chỉ định
+wj fetch -dry-run              xem danh sách model và thay đổi dự kiến, không ghi file
+wj models                      cùng cơ chế với wj fetch (bỏ qua cấu hình project)
 ```
 
 Lệnh dùng key đã lưu trong từng app và không hỏi lại key.
 
-**Gateway có bản Claude mới** (vd thêm `cc/claude-opus-5-6` khi đang dùng `cc/claude-opus-5-5`): `wj models` chuyển
-Opus, Sonnet, Haiku, Fable và model của subagent sang bản mới nhất của từng dòng, sau khi thử thấy bản đó chạy qua
-Claude Code. Model mặc định đang là bản cũ thì cũng chuyển theo; model bạn tự chọn (vd một model GPT) giữ nguyên.
-Tool in từng thay đổi: `lên bản mới: cc/claude-opus-5-5 → cc/claude-opus-5-6`. Bản mới chưa chạy được thì giữ bản
-cũ. Codex và OpenCode: danh sách được cập nhật, model mặc định giữ nguyên.
+**Gateway có bản model mới** (vd thêm `cc/claude-opus-5-6` khi đang dùng `cc/claude-opus-5-5`, hoặc `cx/gpt-5.4` khi đang dùng `cx/gpt-5.3`):
+- **Claude Code:** chuyển Opus, Sonnet, Haiku, Fable và model của subagent sang bản mới nhất của từng dòng (và bổ sung dòng còn thiếu hoặc model cũ đã bị gateway bỏ), sau khi thử thấy bản đó chạy qua Claude Code. Model mặc định đang là bản cũ thì cũng chuyển theo; model bạn tự chọn (vd một model GPT) giữ nguyên. Bản mới chưa chạy được thì giữ bản cũ.
+- **Codex và OpenCode:** cập nhật đầy đủ danh sách model mới nhất, đồng thời nâng model mặc định lên bản mới nhất cùng dòng (hoặc chuyển sang model mới nhất nếu model cũ đã bị gateway xoá). Model bạn tự chọn từ dòng khác mà gateway vẫn còn thì giữ nguyên.
+- **Profile đã lưu (`~/.wj/profiles/`):** tự đồng bộ danh sách model mới cho các profile dùng cùng gateway.
+
+Tool in từng thay đổi: `lên bản mới: cc/claude-opus-5-5 → cc/claude-opus-5-6`.
 
 ## Claude chạy được là ưu tiên
 
-Khi ghi cấu hình Claude Code qua gateway (`wj configure claude`, `-use-profile`, `wj models`), tool
+Khi ghi cấu hình Claude Code qua gateway (`wj configure claude`, `-use-profile`, `wj fetch`, `wj models`), tool
 thử từng model bằng đúng kiểu request Claude Code gửi (`/v1/messages`, stream, có tool):
 
 - Model Claude là phần cốt lõi, luôn được ghi. Model mặc định được thử trước; nếu gateway không

@@ -16,7 +16,7 @@ CHỦ ĐỀ HƯỚNG DẪN
   help claude    kết nối Claude Code (gateway, token OAuth, API key, đăng nhập web)
   help codex     kết nối Codex CLI / OpenCode
   help usage     xem token mọi project: wj usage, wj overlay
-  help models    lấy model từ gateway, Claude Code/Codex dùng chéo model được không
+  help fetch     cập nhật model mới nhất từ gateway và áp dụng vào tool (wj fetch / wj models)
   help proxy     đo token bằng mitmproxy (cho app khác Claude/Codex)
   help apps      cài / cập nhật ứng dụng
   help tools     bộ công cụ dòng lệnh, quản lý cửa sổ
@@ -34,7 +34,8 @@ CÀI MÁY VÀ KẾT NỐI
   wj configure claude            kết nối Claude Code
   wj configure codex             kết nối Codex
   wj -use-profile adnx -run      đổi sang kết nối "adnx" và mở Claude
-  wj models                      lấy lại danh sách model từ gateway
+  wj fetch                       cập nhật model mới nhất từ gateway và áp dụng vào mọi tool
+  wj models                      lấy lại danh sách model từ gateway (cùng cơ chế với wj fetch)
   wj check                       so cấu hình giữa các agent (chỉ đọc)
 
 XEM TOKEN
@@ -239,16 +240,20 @@ Chỉ tính được khi file phiên còn trên máy. Chưa có: Cursor (token n
 
 const helpModels = `MODEL TỪ GATEWAY
 
-  wj models        lấy lại danh sách và cập nhật mọi app đang nối gateway, dùng key
-                   đã lưu trong từng app; giữ nguyên model mặc định
-  wj models test   gửi một câu ngắn có tool tới từng model, báo app nào dùng được
-                   (tốn vài token, hỏi trước; thêm -models ID1,ID2 để thử vài model)
+  wj fetch                       lấy danh sách model mới nhất từ gateway và áp dụng vào
+                                 mọi app đang nối gateway (Claude, Codex, OpenCode, cả cấu
+                                 hình project và profile đã lưu); tự nâng model lên bản mới
+  wj fetch -only claude,codex    chỉ áp dụng cho app chỉ định
+  wj fetch -dry-run              xem danh sách model và thay đổi dự kiến, không ghi file
+  wj models                      lấy lại danh sách và cập nhật mọi app toàn máy
+  wj models test                 gửi một câu ngắn có tool tới từng model, báo app nào dùng được
+                                 (tốn vài token, hỏi trước; thêm -models ID1,ID2 để thử vài model)
 
 Tên model giữ nguyên theo danh sách gateway trả về; mỗi gateway đặt tên một kiểu.
 
 Tự động: wj configure, wj auth và -use-profile luôn lấy danh sách mới. Model Claude
-trong Claude Code còn tự cập nhật mỗi lần mở app. Model khác trong Claude Code và danh
-sách của Codex thì cập nhật khi chạy một trong các lệnh trên.
+trong Claude Code còn tự cập nhật mỗi lần mở app. Khi gateway thêm model mới, chạy
+wj fetch để cập nhật danh sách và nâng các dòng model sang bản mới nhất cho mọi tool.
 
 Dùng chéo model:
   Claude Code chỉ nói /v1/messages, Codex chỉ nói /v1/responses. App chọn được model
@@ -336,7 +341,7 @@ func printHelp(args []string, input io.Reader, out io.Writer) error {
 	case "usage", "top", "overlay":
 		_, err := fmt.Fprintln(out, helpUsage)
 		return err
-	case "models", "model":
+	case "fetch", "models", "model":
 		_, err := fmt.Fprintln(out, helpModels)
 		return err
 	case "init":
