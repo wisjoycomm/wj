@@ -107,15 +107,27 @@ var claudeTierKeys = []struct{ key, family string }{
 // the old pin moves with it; one the user picked by hand stays. It returns a line
 // per change, "cc/claude-opus-5-5 → cc/claude-opus-5-6".
 func upgradeClaudeTiers(root, env map[string]any, conn connectionProfile, ids []string) []string {
-	wanted := map[string]string{} // old id -> newest of its family
+	return upgradeClaudeTiersMode(root, env, conn, ids, true)
+}
+
+func upgradeClaudeTiersMode(root, env map[string]any, conn connectionProfile, ids []string, verify bool) []string {
+	wantedByKey := map[string]string{}
+	wantedByOld := map[string]string{} // old id -> newest of its family
 	var candidates []string
+	claudeModels := claudeIDs(ids)
 	for _, tier := range claudeTierKeys {
 		old, _ := env[tier.key].(string)
-		newest := newestModel(claudeIDs(ids), tier.family)
-		if old == "" || newest == "" || old == newest || !newerModel(newest, old) {
+		newest := newestModel(claudeModels, tier.family)
+		if newest == "" || old == newest {
 			continue
 		}
-		wanted[old] = newest
+		if old != "" && !newerModel(newest, old) && contains(ids, old) {
+			continue
+		}
+		wantedByKey[tier.key] = newest
+		if old != "" {
+			wantedByOld[old] = newest
+		}
 		if !contains(candidates, newest) {
 			candidates = append(candidates, newest)
 		}
@@ -123,22 +135,28 @@ func upgradeClaudeTiers(root, env map[string]any, conn connectionProfile, ids []
 	if len(candidates) == 0 {
 		return nil
 	}
-	working := verifyClaudeModels(conn, candidates)
+	working := candidates
+	if verify {
+		working = verifyClaudeModels(conn, candidates)
+	}
 	var changes []string
 	for _, tier := range claudeTierKeys {
-		old, _ := env[tier.key].(string)
-		newest, ok := wanted[old]
+		newest, ok := wantedByKey[tier.key]
 		if !ok || !contains(working, newest) {
 			continue
 		}
+		old, _ := env[tier.key].(string)
 		env[tier.key] = newest
 		line := old + " → " + newest
+		if old == "" {
+			line = tier.family + " → " + newest
+		}
 		if !contains(changes, line) {
 			changes = append(changes, line)
 		}
 	}
-	if current, _ := root["model"].(string); wanted[current] != "" && contains(working, wanted[current]) {
-		root["model"] = wanted[current]
+	if current, _ := root["model"].(string); current != "" && wantedByOld[current] != "" && contains(working, wantedByOld[current]) {
+		root["model"] = wantedByOld[current]
 	}
 	return changes
 }
@@ -176,17 +194,7 @@ type modelTarget struct {
 }
 
 func gatewayTargets(home string) []modelTarget {
-	var targets []modelTarget
-	if t := claudeTarget(home); t != nil {
-		targets = append(targets, *t)
-	}
-	if t := codexTarget(home); t != nil {
-		targets = append(targets, *t)
-	}
-	if t := opencodeTarget(home); t != nil {
-		targets = append(targets, *t)
-	}
-	return targets
+	return collectGatewayTargets(home, "", nil, false)
 }
 
 func connectionOf(base, key, header string) (connectionProfile, bool) {
@@ -195,7 +203,10 @@ func connectionOf(base, key, header string) (connectionProfile, bool) {
 }
 
 func claudeTarget(home string) *modelTarget {
-	path := claudeSettingsPath(home)
+	return claudeTargetAt(claudeSettingsPath(home), "claude", false)
+}
+
+func claudeTargetAt(path, app string, dry bool) *modelTarget {
 	root, err := readSettings(path)
 	if err != nil {
 		return nil
@@ -213,17 +224,21 @@ func claudeTarget(home string) *modelTarget {
 		return nil
 	}
 	conn.NeutralHeaders = env["ANTHROPIC_CUSTOM_HEADERS"] == neutralHeaders
-	return &modelTarget{"claude", conn, func(ids []string) (string, error) {
-		added, dropped := setClaudePicker(root, conn, ids, true)
-		upgraded := upgradeClaudeTiers(root, env, conn, ids)
+	return &modelTarget{app, conn, func(ids []string) (string, error) {
+		env["CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"] = "1"
+		added, dropped := setClaudePicker(root, conn, ids, !dry)
+		upgraded := upgradeClaudeTiersMode(root, env, conn, ids, !dry)
 		data, err := json.MarshalIndent(root, "", "  ")
 		if err != nil {
 			return "", err
 		}
-		if err = writeFile(path, string(data)+"\n", false); err != nil {
+		if err = writeFile(path, string(data)+"\n", dry); err != nil {
 			return "", err
 		}
 		line := fmt.Sprintf("%d model; Claude tự hiện model Claude, thêm %d model khác đã thử chạy được vào /model", len(ids), added)
+		if dry {
+			line = fmt.Sprintf("%d model; dự kiến thêm %d model khác vào /model (chưa thử /v1/messages)", len(ids), added)
+		}
 		if dropped > 0 {
 			line += fmt.Sprintf("; bỏ %d model không chạy qua Claude Code", dropped)
 		}
@@ -235,6 +250,10 @@ func claudeTarget(home string) *modelTarget {
 }
 
 func codexTarget(home string) *modelTarget {
+	return codexTargetWithDry(home, false)
+}
+
+func codexTargetWithDry(home string, dry bool) *modelTarget {
 	doc, err := readConfig(codexConfigPath(home))
 	if err != nil {
 		return nil
@@ -249,48 +268,109 @@ func codexTarget(home string) *modelTarget {
 		return nil
 	}
 	model, _ := doc["model"].(string)
+	prevIDs := readCodexCatalogIDs(home)
 	return &modelTarget{"codex", conn, func(ids []string) (string, error) {
-		if _, err := applyCodexModels(home, "gateway", conn.BaseURL, key, model, id, ids, false); err != nil {
+		next, upgraded := upgradeGatewayModel(model, ids, "gpt")
+		if _, err := applyCodexModels(home, "gateway", conn.BaseURL, key, next, id, ids, dry); err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("%d model trong danh sách /model của Codex", len(ids)), nil
+		diff := ""
+		if len(prevIDs) > 0 {
+			added, removed := diffModelLists(prevIDs, ids)
+			diff = formatModelDiff(added, removed)
+		}
+		line := fmt.Sprintf("%d model trong danh sách /model của Codex%s", len(ids), diff)
+		if upgraded {
+			if model == "" {
+				line += "\n  chọn mặc định: " + next
+			} else {
+				line += "\n  lên bản mới: " + model + " → " + next
+			}
+		}
+		return line, nil
 	}}
 }
 
 func opencodeTarget(home string) *modelTarget {
-	root := os.Getenv("XDG_CONFIG_HOME")
-	if root == "" {
-		root = filepath.Join(home, ".config")
-	}
+	return opencodeTargetIn(opencodeUserDir(home), "opencode", false)
+}
+
+func opencodeTargetIn(dir, app string, dry bool) *modelTarget {
 	doc := map[string]any{}
+	foundFile := false
 	for _, name := range []string{"opencode.json", "opencode.jsonc"} {
-		layer, err := readConfig(filepath.Join(root, "opencode", name))
+		file := filepath.Join(dir, name)
+		if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		layer, err := readConfig(file)
 		if err != nil {
 			return nil
 		}
 		mergeObject(doc, layer)
+		foundFile = true
 	}
-	current, _ := doc["model"].(string)
-	id, chosen, found := strings.Cut(current, "/")
-	if !found {
+	if !foundFile {
 		return nil
 	}
 	providers, _ := doc["provider"].(map[string]any)
+	current, _ := doc["model"].(string)
+	id, chosen, found := strings.Cut(current, "/")
+	if !found || providers[id] == nil {
+		id, chosen = "", ""
+		for pid, raw := range providers {
+			p, _ := raw.(map[string]any)
+			opts, _ := p["options"].(map[string]any)
+			base, _ := opts["baseURL"].(string)
+			key, _ := opts["apiKey"].(string)
+			if _, ok := connectionOf(base, key, "bearer"); ok {
+				if id == "" || pid < id {
+					id = pid
+				}
+			}
+		}
+	}
+	if id == "" {
+		return nil
+	}
 	provider, _ := providers[id].(map[string]any)
 	options, _ := provider["options"].(map[string]any)
 	base, _ := options["baseURL"].(string)
 	key, _ := options["apiKey"].(string)
 	npm, _ := provider["npm"].(string)
+	if npm == "" {
+		npm = "@ai-sdk/openai-compatible"
+	}
 	conn, ok := connectionOf(base, key, "bearer")
 	if !ok {
 		return nil
 	}
-	return &modelTarget{"opencode", conn, func(ids []string) (string, error) {
-		// applyOpenCode makes the first id the default, so keep the current one first.
-		if _, err := applyOpenCode(home, conn.BaseURL, key, append([]string{chosen}, ids...), id, npm, false); err != nil {
+	var prevIDs []string
+	if m, ok := provider["models"].(map[string]any); ok {
+		for k := range m {
+			prevIDs = append(prevIDs, k)
+		}
+	}
+	return &modelTarget{app, conn, func(ids []string) (string, error) {
+		next, upgraded := upgradeGatewayModel(chosen, ids, "opus", "sonnet", "gpt")
+		ordered := prependModel(next, ids)
+		if _, err := applyOpenCodeIn(dir, conn.BaseURL, key, ordered, id, npm, dry); err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("%d model", len(ids)), nil
+		diff := ""
+		if len(prevIDs) > 0 {
+			added, removed := diffModelLists(prevIDs, ids)
+			diff = formatModelDiff(added, removed)
+		}
+		line := fmt.Sprintf("%d model%s", len(ids), diff)
+		if upgraded {
+			if chosen == "" {
+				line += "\n  chọn mặc định: " + next
+			} else {
+				line += "\n  lên bản mới: " + chosen + " → " + next
+			}
+		}
+		return line, nil
 	}}
 }
 
@@ -301,40 +381,7 @@ func runModels(args []string, input io.Reader, out io.Writer, home string) error
 	if len(args) != 0 {
 		return errors.New("cách dùng: wj models | wj models test [-models ID1,ID2] [-yes]")
 	}
-	targets := gatewayTargets(home)
-	if len(targets) == 0 {
-		return errors.New("chưa có app nào nối gateway; chạy: wj configure claude hoặc wj configure codex")
-	}
-	type fetched struct {
-		ids []string
-		err error
-	}
-	cache := map[string]fetched{}
-	failed := 0
-	for _, target := range targets {
-		id := target.Conn.BaseURL + "\x00" + target.Conn.Header + "\x00" + target.Conn.Credential
-		result, ok := cache[id]
-		if !ok {
-			result.ids, result.err = discoverModels(target.Conn)
-			cache[id] = result
-		}
-		line := ""
-		err := result.err
-		if err == nil {
-			line, err = target.Apply(result.ids)
-		}
-		if err != nil {
-			failed++
-			fmt.Fprintf(out, "%s (%s): lỗi - %v\n", target.App, hostOf(target.Conn.BaseURL), err)
-			continue
-		}
-		fmt.Fprintf(out, "%s (%s): %s\n", target.App, hostOf(target.Conn.BaseURL), line)
-	}
-	if failed == len(targets) {
-		return errors.New("không lấy được danh sách model")
-	}
-	fmt.Fprintln(out, "Xong. Mở phiên MỚI của app để thấy danh sách mới.")
-	return nil
+	return refreshGatewayModels(out, home, "", nil, false, false)
 }
 
 // Identity Claude Code sends (captured from v2.1.319). On 2026-11-06 the adnx

@@ -3,6 +3,10 @@
 What changed for your projects and for you, newest first, a few lines per version. `wj init` shows the entries
 newer than the kit a project was set up with.
 
+## 0.2.25
+- Added `wj fetch` (also Menu 3 item 3) to fetch the latest gateway model list once per gateway and apply it across all connected tools: Claude Code (global and project `.claude/settings.local.json`), Codex CLI (`config.toml` + `wj-models.json`), OpenCode (global and untracked project `opencode.json`), and matching saved profiles (`~/.wj/profiles/*.json`).
+- Automatically upgrades pinned/default models to the newest version in the same family (and replaces models removed by the gateway while keeping hand-picked models that still exist), fills missing Claude tier env pins, and supports `-only claude,codex,opencode` and `-dry-run` (read-only preview with zero token probes).
+
 ## 0.2.24
 - Fixed inline command suggestions (autosuggest) on Windows: `install-cli.ps1` now upgrades `NuGet` and `PowerShellGet` first, then installs `PSReadLine >= 2.2` and `PSFzf` in a fresh `powershell.exe -EncodedCommand` process (avoiding inbox `PowerShellGet 1.0.0.1` missing `-AllowClobber`/`-SkipPublisherCheck`), and enables Clink `autosuggest.enable`, `autosuggest.strategy`, and `clink.colorize_input` for CMD.
 - Fixed `Alt+Enter` triggering Windows Terminal fullscreen instead of opening a new terminal: `reloadWhkdIfRunning` (`shell.go`) and Komorebi `Alt+Shift+C` (`install-wm.ps1`) now launch `whkd` detached via `Start-Process whkd -WindowStyle Hidden`, and `install-cli.ps1` unbinds Windows Terminal's default `alt+enter` fullscreen shortcut (`F11` still toggles fullscreen).

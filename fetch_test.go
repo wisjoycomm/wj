@@ -1,0 +1,323 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func fakeFetchGateway(t *testing.T, modelIDs []string, onMessages func(model string) bool) (*httptest.Server, *int) {
+	t.Helper()
+	savedVerify := verifyClaudeModels
+	verifyClaudeModels = probeClaudeModels
+	t.Cleanup(func() { verifyClaudeModels = savedVerify })
+	var msgCalls int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+testKey {
+			w.WriteHeader(http.StatusUnauthorized)
+			fmt.Fprint(w, "unauthorized "+testKey)
+			return
+		}
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/models") {
+			type item struct {
+				ID string `json:"id"`
+			}
+			var data []item
+			for _, id := range modelIDs {
+				data = append(data, item{ID: id})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/messages") {
+			msgCalls++
+			var req struct {
+				Model string `json:"model"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			ok := true
+			if onMessages != nil {
+				ok = onMessages(req.Model)
+			}
+			if ok {
+				fmt.Fprint(w, "event: message_start\ndata: {\"type\":\"message_start\"}\n\n")
+				return
+			}
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+	return server, &msgCalls
+}
+
+func TestFetchUpdatesAllToolsAndUpgradesNewestModels(t *testing.T) {
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+
+	server, _ := fakeFetchGateway(t, []string{
+		"cc/claude-opus-5-6",
+		"cc/claude-sonnet-5-6",
+		"cc/claude-haiku-5-5",
+		"cx/gpt-5.4",
+		"ds/deepseek-v4",
+	}, func(model string) bool {
+		return model != "ds/deepseek-v4"
+	})
+
+	home := t.TempDir()
+	claudeInit, _ := json.Marshal(map[string]any{
+		"model": "cc/claude-opus-5-5",
+		"theme": "dark",
+		"env": map[string]any{
+			"ANTHROPIC_BASE_URL":           server.URL,
+			"ANTHROPIC_AUTH_TOKEN":         testKey,
+			"ANTHROPIC_DEFAULT_OPUS_MODEL": "cc/claude-opus-5-5",
+		},
+	})
+	writeTestFile(t, claudeSettingsPath(home), string(claudeInit))
+	if _, err := applyCodexModels(home, "gateway", server.URL+"/v1", testKey, "cx/gpt-5.3", "gateway", []string{"cx/gpt-5.3"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := setupOpenCode(home, server.URL+"/v1", testKey, []string{"cx/gpt-5.3", "cc/claude-opus-5-5"}, "gateway", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveProfile(home, "adnx", connectionProfile{
+		Auth:       "gateway",
+		BaseURL:    server.URL + "/v1",
+		Credential: testKey,
+		Header:     "bearer",
+		Models:     []string{"cc/claude-opus-5-5", "cx/gpt-5.3"},
+	}, false); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := runFetchIn(nil, &out, home, ""); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	if strings.Contains(text, testKey) {
+		t.Fatalf("key leaked in output:\n%s", text)
+	}
+	for _, want := range []string{
+		"Gateway ",
+		"cc/claude-opus-5-5 → cc/claude-opus-5-6",
+		"cx/gpt-5.3 → cx/gpt-5.4",
+		"profile adnx",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("output missing %q:\n%s", want, text)
+		}
+	}
+
+	// Verify Claude settings updated: tiers upgraded, missing tiers filled, non-Claude verified picker updated.
+	var claudeGot struct {
+		Model       string            `json:"model"`
+		Theme       string            `json:"theme"`
+		Env         map[string]string `json:"env"`
+		ModelPicker struct {
+			Options []struct {
+				Model string `json:"model"`
+			} `json:"options"`
+		} `json:"modelPicker"`
+	}
+	if err := json.Unmarshal([]byte(readText(t, claudeSettingsPath(home))), &claudeGot); err != nil {
+		t.Fatal(err)
+	}
+	if claudeGot.Model != "cc/claude-opus-5-6" || claudeGot.Theme != "dark" {
+		t.Errorf("claude model/theme = %+v", claudeGot)
+	}
+	if claudeGot.Env["ANTHROPIC_DEFAULT_OPUS_MODEL"] != "cc/claude-opus-5-6" ||
+		claudeGot.Env["ANTHROPIC_DEFAULT_SONNET_MODEL"] != "cc/claude-sonnet-5-6" ||
+		claudeGot.Env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] != "cc/claude-haiku-5-5" ||
+		claudeGot.Env["CLAUDE_CODE_SUBAGENT_MODEL"] != "cc/claude-haiku-5-5" ||
+		claudeGot.Env["CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"] != "1" {
+		t.Errorf("claude env = %+v", claudeGot.Env)
+	}
+	if len(claudeGot.ModelPicker.Options) != 1 || claudeGot.ModelPicker.Options[0].Model != "cx/gpt-5.4" {
+		t.Errorf("claude picker = %+v", claudeGot.ModelPicker.Options)
+	}
+
+	// Verify Codex upgraded default model and refreshed catalog.
+	codexDoc, err := readConfig(codexConfigPath(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if codexDoc["model"] != "cx/gpt-5.4" {
+		t.Errorf("codex model = %v, want cx/gpt-5.4", codexDoc["model"])
+	}
+	catalogText := readText(t, codexCatalogPath(home))
+	if !strings.Contains(catalogText, "cx/gpt-5.4") || !strings.Contains(catalogText, "cc/claude-opus-5-6") {
+		t.Errorf("codex catalog missing new models:\n%s", catalogText)
+	}
+
+	// Verify OpenCode upgraded default model and refreshed provider models without stale cx/gpt-5.3.
+	ocText := readText(t, filepath.Join(home, ".config", "opencode", "opencode.json"))
+	if !strings.Contains(ocText, `"model": "gateway/cx/gpt-5.4"`) || strings.Contains(ocText, "cx/gpt-5.3") {
+		t.Errorf("opencode config:\n%s", ocText)
+	}
+
+	// Verify saved gateway profile updated.
+	prof, err := loadProfile(home, "adnx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !contains(prof.Models, "cx/gpt-5.4") || !contains(prof.Models, "cc/claude-opus-5-6") {
+		t.Errorf("saved profile models = %v", prof.Models)
+	}
+}
+
+func TestFetchReplacesRemovedGatewayModels(t *testing.T) {
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+
+	server, _ := fakeFetchGateway(t, []string{"cc/claude-opus-6", "cx/gpt-6"}, nil)
+	home := t.TempDir()
+
+	if _, err := applyCodexModels(home, "gateway", server.URL+"/v1", testKey, "legacy/removed-model", "gateway", []string{"legacy/removed-model"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := setupOpenCode(home, server.URL+"/v1", testKey, []string{"legacy/removed-model"}, "gateway", false); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := runFetchIn(nil, &out, home, ""); err != nil {
+		t.Fatal(err)
+	}
+	codexDoc, err := readConfig(codexConfigPath(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if codexDoc["model"] != "cx/gpt-6" {
+		t.Errorf("codex model = %v, want cx/gpt-6", codexDoc["model"])
+	}
+	ocText := readText(t, filepath.Join(home, ".config", "opencode", "opencode.json"))
+	if !strings.Contains(ocText, `"model": "gateway/cc/claude-opus-6"`) || strings.Contains(ocText, "legacy/removed-model") {
+		t.Errorf("opencode did not replace removed model:\n%s", ocText)
+	}
+}
+
+func TestFetchOnlyFilterAndDryRun(t *testing.T) {
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+
+	server, msgCalls := fakeFetchGateway(t, []string{"cc/claude-opus-9", "cx/gpt-9"}, nil)
+	home := t.TempDir()
+
+	claudeInit, _ := json.Marshal(map[string]any{
+		"model": "cc/claude-opus-8",
+		"env": map[string]any{
+			"ANTHROPIC_BASE_URL":           server.URL,
+			"ANTHROPIC_AUTH_TOKEN":         testKey,
+			"ANTHROPIC_DEFAULT_OPUS_MODEL": "cc/claude-opus-8",
+		},
+	})
+	writeTestFile(t, claudeSettingsPath(home), string(claudeInit))
+	if _, err := applyCodexModels(home, "gateway", server.URL+"/v1", testKey, "cx/gpt-8", "gateway", []string{"cx/gpt-8"}, false); err != nil {
+		t.Fatal(err)
+	}
+
+	// Dry run must NOT write files and must NOT send /v1/messages probes.
+	var dryOut bytes.Buffer
+	if err := runFetchIn([]string{"-dry-run"}, &dryOut, home, ""); err != nil {
+		t.Fatal(err)
+	}
+	if *msgCalls != 0 {
+		t.Errorf("dry-run sent %d /v1/messages probes", *msgCalls)
+	}
+	if !strings.Contains(dryOut.String(), "Dry run:") || !strings.Contains(dryOut.String(), "cx/gpt-8 → cx/gpt-9") {
+		t.Errorf("dry-run output:\n%s", dryOut.String())
+	}
+	codexDoc, _ := readConfig(codexConfigPath(home))
+	if codexDoc["model"] != "cx/gpt-8" {
+		t.Errorf("dry-run modified codex model to %v", codexDoc["model"])
+	}
+
+	// -only codex updates only Codex and leaves Claude untouched.
+	var onlyOut bytes.Buffer
+	if err := runFetchIn([]string{"-only", "codex"}, &onlyOut, home, ""); err != nil {
+		t.Fatal(err)
+	}
+	codexDoc, _ = readConfig(codexConfigPath(home))
+	if codexDoc["model"] != "cx/gpt-9" {
+		t.Errorf("codex not updated: %v", codexDoc["model"])
+	}
+	if strings.Contains(readText(t, claudeSettingsPath(home)), "cc/claude-opus-9") {
+		t.Errorf("claude should not have been touched by -only codex")
+	}
+
+	// Invalid -only app rejected.
+	if err := runFetchIn([]string{"-only", "cursor"}, &onlyOut, home, ""); err == nil {
+		t.Error("expected error for unsupported -only app")
+	}
+}
+
+func TestFetchUpdatesProjectScopedConfigs(t *testing.T) {
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+
+	server, _ := fakeFetchGateway(t, []string{"cc/claude-opus-9", "cx/gpt-9"}, nil)
+	home := t.TempDir()
+	proj := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(proj, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	claudeLocal, _ := json.Marshal(map[string]any{
+		"model": "cc/claude-opus-8",
+		"env": map[string]any{
+			"ANTHROPIC_BASE_URL":           server.URL,
+			"ANTHROPIC_AUTH_TOKEN":         testKey,
+			"ANTHROPIC_DEFAULT_OPUS_MODEL": "cc/claude-opus-8",
+		},
+	})
+	writeTestFile(t, projectSettingsPath(proj), string(claudeLocal))
+	if _, err := applyOpenCodeIn(proj, server.URL+"/v1", testKey, []string{"cx/gpt-8"}, "gateway", "@ai-sdk/openai-compatible", false); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := runFetchIn(nil, &out, home, proj); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "claude (project)") || !strings.Contains(out.String(), "opencode (project)") {
+		t.Errorf("project targets missing:\n%s", out.String())
+	}
+	if !strings.Contains(readText(t, projectSettingsPath(proj)), "cc/claude-opus-9") {
+		t.Errorf("project claude settings not updated")
+	}
+	if !strings.Contains(readText(t, filepath.Join(proj, "opencode.json")), `"model": "gateway/cx/gpt-9"`) {
+		t.Errorf("project opencode.json not updated")
+	}
+}
+
+func TestFetchHelpAndMenuWiring(t *testing.T) {
+	var out bytes.Buffer
+	if err := runApp([]string{"help", "fetch"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "wj fetch") {
+		t.Errorf("help fetch output:\n%s", out.String())
+	}
+
+	out.Reset()
+	if err := agentConfigMenu(strings.NewReader("0\n"), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "(wj fetch)") {
+		t.Errorf("agentConfigMenu missing wj fetch:\n%s", out.String())
+	}
+}

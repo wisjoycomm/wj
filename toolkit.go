@@ -66,6 +66,12 @@ func runApp(args []string, input io.Reader, out io.Writer) error {
 			return err
 		}
 		return runOverlay(args[1:], out, home)
+	case "fetch":
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		return runFetch(args[1:], out, home)
 	case "models":
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -90,7 +96,7 @@ func runApp(args []string, input io.Reader, out io.Writer) error {
 
 // appCommands are the words runApp knows, for the "did you mean" of a typo.
 var appCommands = []string{"apps", "status", "configure", "update", "version", "auth", "tools", "net", "proxy", "direct", "check",
-	"doctor", "plan", "verify", "digest", "map", "trash", "guard", "init", "usage", "overlay", "models", "onboard", "help"}
+	"doctor", "plan", "verify", "digest", "map", "trash", "guard", "init", "usage", "overlay", "fetch", "models", "onboard", "help"}
 
 func unknownCommand(word string) error {
 	best, bestDistance := "", 3
@@ -210,7 +216,7 @@ func agentConfigMenu(input io.Reader, out io.Writer) error {
 	return subMenu("Kết nối và cấu hình agent", []menuItem{
 		{"Kết nối một agent (gateway, API key, đăng nhập)", func() error { return configureClient(nil, input, out) }},
 		{"Đổi sang kết nối Claude đã lưu", func() error { return pickProfile(input, out) }},
-		{"Lấy lại danh sách model từ gateway (wj models)", func() error { return runApp([]string{"models"}, input, out) }},
+		{"Cập nhật model mới nhất từ gateway và áp dụng vào tool (wj fetch)", func() error { return runApp([]string{"fetch"}, input, out) }},
 		{"Thử model nào dùng được, tốn vài token (wj models test)", func() error { return runApp([]string{"models", "test"}, input, out) }},
 		{"Kiểm tra cấu hình các agent có khớp không (wj check)", func() error { return runCheck(nil, out) }},
 		{"Tự kiểm tra máy, báo và sửa vấn đề (wj doctor)", func() error { return runDoctor(nil, input, out) }},
