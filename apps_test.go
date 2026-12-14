@@ -288,11 +288,11 @@ func TestReplaceRunningExecutable(t *testing.T) {
 
 func TestMenuZeroGoesBackOneLevel(t *testing.T) {
 	var out bytes.Buffer
-	// Main > Agent config (3) > mitmproxy menu (7), then 0 three times, one level each.
-	if err := mainMenu(strings.NewReader("3\n7\n0\n0\n0\n"), &out); err != nil {
+	// Main > Agent config (3) > mitmproxy menu (8), then 0 three times, one level each.
+	if err := mainMenu(strings.NewReader("3\n8\n0\n0\n0\n"), &out); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Count(out.String(), "Chọn [0-7]"); got != 2 {
+	if got := strings.Count(out.String(), "Chọn [0-8]"); got != 2 {
 		t.Errorf("agent config shown %d times, want 2:\n%s", got, out.String())
 	}
 	if got := strings.Count(out.String(), menuPrompt); got != 2 {
