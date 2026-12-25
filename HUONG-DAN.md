@@ -6,6 +6,8 @@ chuyen `~/.setup-gateway` sang `~/.wj` va tao them lenh `wj` canh lenh cu.
 Setup ban dau cho mot project: mo app `wj-app`, chon thu muc va loai project (go, web,
 python, dotnet, rust, unity), xem cac buoc roi ap dung. App them rule chung va rule theo
 loai vao `AGENTS.md`, khong ghi de file da co. Cach lay app: README, muc "Set up a project".
+Khong muon mo cua so: `wj-setup <thu muc> --stack web --orca --apply` lam y het. Sau do goi skill
+`/product-spec <y tuong>` de co docs, spec va man hinh mau; duyet xong thi `/orca-build <tinh nang>`.
 
 De xem cac agent co khop cau hinh khong, chay `wj check` (chi doc, khong can
 mang, khong hien key).

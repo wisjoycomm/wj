@@ -326,7 +326,7 @@ fn is_routing_key(k: &str) -> bool {
         .contains(&k.as_str())
 }
 
-fn run(mut c: Command) -> Result<String, String> {
+pub(crate) fn run(mut c: Command) -> Result<String, String> {
     for (k, _) in std::env::vars() {
         if is_routing_key(&k) {
             c.env_remove(k);

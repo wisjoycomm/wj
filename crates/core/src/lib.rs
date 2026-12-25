@@ -3,6 +3,7 @@
 pub mod apps;
 pub mod check;
 pub mod usage;
+use serde_json::{Value, json};
 use std::{
     fs,
     io::ErrorKind,
@@ -15,6 +16,26 @@ pub const CLAUDE: &str = include_str!("../../../kit/base/CLAUDE.md");
 pub const GEMINI: &str = include_str!("../../../kit/base/GEMINI.md");
 pub const PITFALLS: &str = include_str!("../../../kit/base/pitfalls.md");
 pub const CHANGES: &str = include_str!("../../../.docs/changes/README.md");
+const SETTINGS: &str = include_str!("../../../kit/base/claude-settings.json");
+const GUARD: &str = include_str!("../../../.tools/guard/guard.mjs");
+const ANTIGRAVITY_HOOKS: &str = include_str!("../../../.agents/hooks.json");
+const SPEC_RULES: &str = include_str!("../../../kit/specs/rules.md");
+const SPEC_SKILL: &str = include_str!("../../../kit/specs/SKILL.md");
+const SPEC_POINTER: &str = "---
+name: product-spec
+description: Turn an idea or an existing project into docs the user can check (overview, architecture, one spec per feature, screen mockups) and take the user's approval before any code.
+---
+
+Read `.claude/skills/product-spec/SKILL.md` and follow it, using the user's message as `$ARGUMENTS`.
+";
+const ORCA_SKILL: &str = include_str!("../../../kit/orca/SKILL.md");
+const ORCA_POINTER: &str = "---
+name: orca-build
+description: Build approved specs with Orca workers and have another agent review them. Use only when the user invokes orca-build.
+---
+
+Read `.claude/skills/orca-build/SKILL.md` and follow it, using the user's message as `$ARGUMENTS`.
+";
 pub const BASE_IGNORE: &str =
     ".tmp/\n.claude/settings.local.json\n.claude/worktrees/\nCLAUDE.local.md\n";
 
@@ -94,6 +115,67 @@ pub enum Step {
         body: &'static str,
     },
     Ignore(String),
+    Settings {
+        rel: &'static str,
+        body: &'static str,
+    },
+    FirstCommit(Vec<&'static str>),
+}
+
+fn with_missing(current: &Value, wanted: &Value) -> Value {
+    match (current, wanted) {
+        (Value::Object(current), Value::Object(wanted)) => {
+            let mut all = current.clone();
+            for (key, value) in wanted {
+                let value = match current.get(key) {
+                    Some(own) => with_missing(own, value),
+                    None => value.clone(),
+                };
+                all.insert(key.clone(), value);
+            }
+            Value::Object(all)
+        }
+        (Value::Array(current), Value::Array(wanted)) => {
+            let mut all = current.clone();
+            all.extend(wanted.iter().filter(|w| !current.contains(w)).cloned());
+            Value::Array(all)
+        }
+        _ => current.clone(),
+    }
+}
+
+fn settings_now_and_wanted(path: &Path, body: &str) -> Result<(Value, Value), String> {
+    let text = read_or_empty(path)?;
+    let keep = |e| {
+        format!(
+            "{}: không phải JSON hợp lệ nên giữ nguyên file ({e})",
+            path.display()
+        )
+    };
+    let current = if text.trim().is_empty() {
+        json!({})
+    } else {
+        serde_json::from_str(&text).map_err(keep)?
+    };
+    let wanted = with_missing(&current, &serde_json::from_str(body).map_err(keep)?);
+    Ok((current, wanted))
+}
+
+fn has_commit(dir: &Path) -> bool {
+    let Some(git) = dir.ancestors().map(|d| d.join(".git")).find(|g| g.exists()) else {
+        return false;
+    };
+    git.is_file()
+        || git.join("packed-refs").exists()
+        || git.join("reftable").exists()
+        || fs::read_dir(git.join("refs/heads")).is_ok_and(|mut d| d.next().is_some())
+}
+
+fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let mut c = Command::new("git");
+    c.arg("-C").arg(dir).args(args);
+    quiet(&mut c);
+    apps::run(c)
 }
 
 impl Step {
@@ -102,6 +184,10 @@ impl Step {
             Step::Block { file, id, .. } => format!("{file}: khối rule «{id}»"),
             Step::Create { rel, .. } => format!("tạo {rel} (không ghi đè nếu đã có)"),
             Step::Ignore(_) => ".gitignore: thêm các dòng còn thiếu".into(),
+            Step::Settings { rel, .. } => {
+                format!("{rel}: thêm guard và luật chặn đọc .env, lockfile (giữ phần đã có)")
+            }
+            Step::FirstCommit(_) => "git: có repo và commit đầu tiên".into(),
         }
     }
 
@@ -117,6 +203,9 @@ impl Step {
                     .lines()
                     .all(|l| cur.lines().any(|c| c.trim() == l.trim()))
             }
+            Step::Settings { rel, body } => settings_now_and_wanted(&dir.join(rel), body)
+                .is_ok_and(|(current, wanted)| current == wanted),
+            Step::FirstCommit(_) => has_commit(dir),
         }
     }
 
@@ -141,6 +230,20 @@ impl Step {
                 } else {
                     w(rel, (*body).to_string())
                 }
+            }
+            Step::Settings { rel, body } => {
+                let (_, wanted) = settings_now_and_wanted(&dir.join(rel), body)?;
+                let text = serde_json::to_string_pretty(&wanted).map_err(|e| e.to_string())?;
+                w(rel, text + "\n")
+            }
+            Step::FirstCommit(files) => {
+                if has_commit(dir) {
+                    return Ok(());
+                }
+                git(dir, &["init", "-q"])?;
+                git(dir, &[&["add", "--"], files.as_slice()].concat())?;
+                let commit = ["commit", "-q", "-m", "chore: set up project rules", "--"];
+                git(dir, &[&commit, files.as_slice()].concat()).map(drop)
             }
             Step::Ignore(lines) => {
                 let mut cur = read_or_empty(&dir.join(".gitignore"))?;
@@ -199,7 +302,7 @@ pub fn detect(dir: &Path) -> Vec<&'static str> {
         .collect()
 }
 
-pub fn steps(stacks: &[&str]) -> Vec<Step> {
+pub fn steps(stacks: &[&str], orca: bool) -> Vec<Step> {
     let mut v = vec![Step::Block {
         file: "AGENTS.md",
         id: "base".into(),
@@ -218,6 +321,11 @@ pub fn steps(stacks: &[&str]) -> Vec<Step> {
         });
         ignore.push_str(ig);
     }
+    v.push(Step::Block {
+        file: "AGENTS.md",
+        id: "specs".into(),
+        body: SPEC_RULES.trim().to_string(),
+    });
     v.push(Step::Create {
         rel: "CLAUDE.md",
         body: CLAUDE,
@@ -234,7 +342,36 @@ pub fn steps(stacks: &[&str]) -> Vec<Step> {
         rel: ".docs/changes/README.md",
         body: CHANGES,
     });
+    let mut files = vec![
+        (".claude/skills/product-spec/SKILL.md", SPEC_SKILL),
+        (".agents/skills/product-spec/SKILL.md", SPEC_POINTER),
+        (".tools/guard/guard.mjs", GUARD),
+        (".agents/hooks.json", ANTIGRAVITY_HOOKS),
+    ];
+    if orca {
+        files.push((".claude/skills/orca-build/SKILL.md", ORCA_SKILL));
+        files.push((".agents/skills/orca-build/SKILL.md", ORCA_POINTER));
+    }
+    v.extend(
+        files
+            .into_iter()
+            .map(|(rel, body)| Step::Create { rel, body }),
+    );
+    v.push(Step::Settings {
+        rel: ".claude/settings.json",
+        body: SETTINGS,
+    });
     v.push(Step::Ignore(ignore));
+    let mut made: Vec<&'static str> = v
+        .iter()
+        .map(|s| match s {
+            Step::Block { file, .. } => *file,
+            Step::Create { rel, .. } | Step::Settings { rel, .. } => *rel,
+            Step::Ignore(_) | Step::FirstCommit(_) => ".gitignore",
+        })
+        .collect();
+    made.dedup();
+    v.push(Step::FirstCommit(made));
     v
 }
 
@@ -322,13 +459,42 @@ mod tests {
         let d = std::env::temp_dir().join(format!("wjapp{}", std::process::id()));
         fs::create_dir_all(&d).unwrap();
         fs::write(d.join("go.mod"), "module x").unwrap();
-        let l = steps(&detect(&d));
+        git(&d, &["init", "-q"]).unwrap();
+        git(&d, &["config", "user.name", "test"]).unwrap();
+        git(&d, &["config", "user.email", "test@example.com"]).unwrap();
+        let l = steps(&detect(&d), true);
         for s in &l {
             s.apply(&d).unwrap();
         }
+        let committed = git(&d, &["ls-files"]).unwrap();
+        assert!(committed.contains(".claude/skills/orca-build/SKILL.md"));
+        assert!(!committed.contains("go.mod"));
         assert!(l.iter().all(|s| s.done(&d)));
         assert!(!d.join(".githooks").exists());
         fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn settings_gain_what_is_missing_and_keep_the_users_own() {
+        let own = json!({"model": "opus", "permissions": {"deny": ["Read(mine)"], "allow": ["Bash(ls)"]}});
+        let kit: Value = serde_json::from_str(SETTINGS).unwrap();
+        let all = with_missing(&own, &kit);
+        assert_eq!(all["model"], "opus");
+        assert_eq!(all["permissions"]["allow"], own["permissions"]["allow"]);
+        let deny = all["permissions"]["deny"].as_array().unwrap();
+        assert!(deny.contains(&json!("Read(mine)")) && deny.contains(&json!("Read(**/.env)")));
+        assert!(all["hooks"]["PreToolUse"].to_string().contains("guard.mjs"));
+        assert_eq!(with_missing(&all, &kit), all);
+    }
+
+    #[test]
+    fn only_orca_projects_get_the_orca_skill() {
+        let has_orca = |orca| {
+            steps(&[], orca)
+                .iter()
+                .any(|s| s.label().contains("orca-build"))
+        };
+        assert!(has_orca(true) && !has_orca(false));
     }
 
     #[test]
@@ -336,11 +502,15 @@ mod tests {
         let d = std::env::temp_dir().join(format!("wjutf16{}", std::process::id()));
         fs::create_dir_all(&d).unwrap();
         let utf16 = [0xFF, 0xFE, b'm', 0, b'y', 0];
-        for s in steps(&["go"]) {
+        for s in steps(&["go"], false) {
             let file = match &s {
                 Step::Block { file, .. } => *file,
                 Step::Ignore(_) => ".gitignore",
-                Step::Create { .. } => continue,
+                Step::Settings { rel, .. } => {
+                    fs::create_dir_all(d.join(".claude")).unwrap();
+                    *rel
+                }
+                Step::Create { .. } | Step::FirstCommit(_) => continue,
             };
             fs::write(d.join(file), utf16).unwrap();
             assert!(s.apply(&d).is_err());

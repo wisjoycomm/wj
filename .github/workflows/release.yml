@@ -54,11 +54,14 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev libxi-dev libgl1-mesa-dev libgtk-3-dev
       - run: cargo test --workspace --quiet
-      - run: cargo build --release -p wj-app
+      - run: cargo build --release -p wj-app -p wj-setup
       - shell: bash
         run: |
           mkdir -p dist
-          cp "target/release/${{ matrix.bin }}" "dist/${{ matrix.name }}"
+          app="${{ matrix.name }}"
+          bin="${{ matrix.bin }}"
+          cp "target/release/$bin" "dist/$app"
+          cp "target/release/${bin/wj-app/wj-setup}" "dist/${app/wj-app/wj-setup}"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
