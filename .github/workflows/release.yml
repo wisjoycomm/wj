@@ -11,8 +11,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - run: go test ./... && go vet ./...
@@ -34,7 +34,7 @@ jobs:
           zip wj-windows-amd64.zip wj.exe Run-Setup.cmd README.md HUONG-DAN.md
           # v1.5 and older self-update by these file names. Keep publishing them.
           for file in wj.exe wj-*; do cp "$file" "setup-gateway${file#wj}"; done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wj-builds
           path: dist/
@@ -47,7 +47,7 @@ jobs:
           - {os: ubuntu-latest, name: wj-app-linux-amd64, bin: wj-app}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Linux build dependencies (egui)
@@ -62,7 +62,7 @@ jobs:
           bin="${{ matrix.bin }}"
           cp "target/release/$bin" "dist/$app"
           cp "target/release/${bin/wj-app/wj-setup}" "dist/${app/wj-app/wj-setup}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
           path: dist/
@@ -73,11 +73,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: wj-builds
           path: dist
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: wj-app-*
           path: dist
