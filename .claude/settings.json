@@ -9,7 +9,7 @@
       {
         "hooks": [
           {
-            "command": "command -v wj >/dev/null 2>&1 && wj guard || true",
+            "command": "command -v node >/dev/null 2>&1 && node \"$CLAUDE_PROJECT_DIR/.tools/guard/guard.mjs\" || true",
             "type": "command"
           }
         ],
@@ -55,7 +55,9 @@
       "PowerShell(gh run watch *)",
       "PowerShell(gh release view *)",
       "Bash(git push)",
-      "Bash(git push *)"
+      "Bash(git push *)",
+      "PowerShell(git push)",
+      "PowerShell(git push *)"
     ],
     "defaultMode": "acceptEdits",
     "deny": [
@@ -95,6 +97,9 @@
       "Bash(git reset --hard)",
       "Bash(git reset --hard *)",
       "Bash(git clean *)",
+      "PowerShell(git reset --hard)",
+      "PowerShell(git reset --hard *)",
+      "PowerShell(git clean *)",
       "Read(**/go.sum)",
       "Read(**/vendor/**)"
     ]

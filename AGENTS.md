@@ -16,6 +16,10 @@ Rules for every coding agent in this repo. Claude Code has extra notes in CLAUDE
 - Change existing files with small targeted edits or patches, never by rewriting the whole file. Create whole files only when they are new.
 - Keep each edited snippet as small as possible while still unique in the file.
 
+## Code comments
+- Write no code comments in new or changed code. Names carry the meaning: pick clear names for functions, types and variables instead of explaining them in a comment.
+- Leave existing comments alone unless the task is about them.
+
 ## Files you create
 - Temp and scratch files (logs, test output, one-off scripts, downloads) go in `.tmp/<task or topic>/` at the repo root, which is gitignored: one folder per task, so it can be found and removed as a whole. Never use another folder (`.temp/`, `tmp/`), the repo root or a place next to source files.
 - Before you report a task done, delete its folder in `.tmp/`. Keep only what the next step needs, and name it in your report.
@@ -96,5 +100,5 @@ If the same build or test check fails 3 times in a row, stop and report the exac
 - `wj` is the Go tool (root `*.go`): connect Claude Code and Codex to a gateway, count tokens, install apps. `crates/core` is the Rust logic for project setup; `apps/wj-app` is the egui app; `apps/wj-cli` (`wj-setup`) does the same setup without a window. Where each addition goes: [.docs/extending.md](.docs/extending.md).
 - Rules the code must keep: `crates/*` never use egui, eframe or rfd; the app changes nothing except through wj-core; the app calls `wj` for everything the Go tool does.
 - Mistakes made before and their rules: [.docs/pitfalls.md](.docs/pitfalls.md).
-- Run `cargo xtask ci` before calling a change done (gofmt, go vet, go test, cargo fmt, clippy, cargo test, layers, secret scan, change notes). `cargo xtask` lists the tasks.
+- Run `cargo xtask ci` before calling a change done (gofmt, go vet, go test, cargo fmt, clippy, cargo test, guard tests, layers, secret scan, change notes). `cargo xtask` lists the tasks.
 - `cargo xtask secrets` is also the pre-commit hook: `git config core.hooksPath .githooks` once per clone.

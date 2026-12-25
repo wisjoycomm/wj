@@ -79,6 +79,12 @@ fn ci(r: &Path) -> bool {
             "cargo",
             &["test", "--workspace", "--quiet"],
         )
+        && step(
+            "guard tests",
+            r,
+            "node",
+            &["--test", ".tools/guard/guard.test.mjs"],
+        )
         && layers::check(r)
         && secrets::secrets(r, false)
         && changes::run(r, &["--check".into()])
