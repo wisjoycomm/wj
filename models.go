@@ -219,10 +219,6 @@ func connectionOf(base, key, header string) (connectionProfile, bool) {
 	return p, base != "" && key != "" && p.validate() == nil
 }
 
-func claudeTarget(home string) *modelTarget {
-	return claudeTargetAt(claudeSettingsPath(home), "claude", false)
-}
-
 func claudeTargetAt(path, app string, dry bool) *modelTarget {
 	root, err := readSettings(path)
 	if err != nil {
@@ -272,10 +268,6 @@ func claudeTargetAt(path, app string, dry bool) *modelTarget {
 	}}
 }
 
-func codexTarget(home string) *modelTarget {
-	return codexTargetWithDry(home, false)
-}
-
 func codexTargetWithDry(home string, dry bool) *modelTarget {
 	doc, err := readConfig(codexConfigPath(home))
 	if err != nil {
@@ -313,10 +305,6 @@ func codexTargetWithDry(home string, dry bool) *modelTarget {
 		}
 		return line, nil
 	}}
-}
-
-func opencodeTarget(home string) *modelTarget {
-	return opencodeTargetIn(opencodeUserDir(home), "opencode", false)
 }
 
 func opencodeTargetIn(dir, app string, dry bool) *modelTarget {
