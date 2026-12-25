@@ -18,4 +18,4 @@ Hoặc xem từng phần:
 | [Phát hành](release.md) | Người bảo trì repo: phát hành bản wj mới bằng một lệnh |
 
 Trong terminal: `wj help`, hoặc `wj help claude`, `codex`, `models`, `usage`, `proxy`,
-`apps`, `tools`, `net`, `check`. Setup project: mở app wj (thư mục `app/`).
+`apps`, `tools`, `net`, `check`. Setup project: mở app `wj-app`, xem [README](../README.md#set-up-a-project).

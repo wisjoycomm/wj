@@ -3,9 +3,9 @@
 Ten cu la `setup-gateway`. May da cai van chay binh thuong: lan chay dau tien tool tu
 chuyen `~/.setup-gateway` sang `~/.wj` va tao them lenh `wj` canh lenh cu.
 
-Setup ban dau cho mot project: `cd` vao project roi chay `wj init` (chon job: unity,
-web, go, python; them `-dry-run` de xem truoc). Tool cai rule chung, rule theo job va
-skill Orca, khong de file da co. Chi tiet: `wj help init`.
+Setup ban dau cho mot project: mo app `wj-app`, chon thu muc va loai project (go, web,
+python, dotnet, rust, unity), xem cac buoc roi ap dung. App them rule chung va rule theo
+loai vao `AGENTS.md`, khong ghi de file da co. Cach lay app: README, muc "Set up a project".
 
 De xem cac agent co khop cau hinh khong, chay `wj check` (chi doc, khong can
 mang, khong hien key).
@@ -41,10 +41,9 @@ Neu chi co source Git, xem muc Build o cuoi file nay.
 Menu:
 
 ```text
-   1. Ứng dụng & môi trường (máy mới, ứng dụng, công cụ dòng lệnh)
-   2. Setup project (rule, skill Orca)
-   3. AI Agent (kết nối, model, xem token, kiểm tra cấu hình)
-   4. Cập nhật wj
+   1. Ứng dụng & môi trường (cài đặt, gỡ cài đặt, setup hệ thống)
+   2. Kết nối và cấu hình agent (gateway, model, kiểm tra cấu hình)
+   3. Cập nhật wj
 
    h. Hướng dẫn nhanh      0. Thoát
 ```

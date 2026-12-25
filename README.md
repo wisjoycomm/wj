@@ -71,6 +71,17 @@ Intel/Apple Silicon macOS and x64/ARM64 Linux. Add `~/.local/bin` to PATH if pro
 For a source checkout that has not been released yet, use the local build below;
 the public install commands fetch the latest **published** binary, not local changes.
 
+## Set up a project
+
+Download the wj app from the [latest release](https://github.com/wisjoycomm/wj/releases/latest):
+`wj-app-windows-amd64.exe`, `wj-app-macos-arm64` or `wj-app-linux-amd64`. Open it, pick the project
+folder and its stacks (go, web, python, dotnet, rust, unity), read the steps and apply them. It adds
+the shared agent rules and the rules of each stack to `AGENTS.md`, adds missing lines to `.gitignore`,
+and creates `CLAUDE.md`, `GEMINI.md`, `.docs/pitfalls.md` and `.docs/changes/README.md` if they are
+missing. Text you wrote is kept.
+
+From a source checkout, `cargo run -p wj-setup -- <folder>` lists what is missing; add `--apply` to do it.
+
 ## Compare agents
 
 `wj check` shows, for Claude, Codex, Antigravity, Cursor and OpenCode, whether
