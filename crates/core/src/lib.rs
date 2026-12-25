@@ -5,6 +5,7 @@ pub mod check;
 pub mod usage;
 use std::{
     fs,
+    io::ErrorKind,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -12,9 +13,8 @@ use std::{
 pub const AGENTS: &str = include_str!("../../../kit/base/AGENTS.md");
 pub const CLAUDE: &str = include_str!("../../../kit/base/CLAUDE.md");
 pub const GEMINI: &str = include_str!("../../../kit/base/GEMINI.md");
-pub const PITFALLS: &str = include_str!("../../../.docs/pitfalls.md");
+pub const PITFALLS: &str = include_str!("../../../kit/base/pitfalls.md");
 pub const CHANGES: &str = include_str!("../../../.docs/changes/README.md");
-pub const HOOK: &str = include_str!("../../../.githooks/pre-commit");
 pub const BASE_IGNORE: &str =
     ".tmp/\n.claude/settings.local.json\n.claude/worktrees/\nCLAUDE.local.md\n";
 
@@ -94,7 +94,6 @@ pub enum Step {
         body: &'static str,
     },
     Ignore(String),
-    HookPath,
 }
 
 impl Step {
@@ -103,7 +102,6 @@ impl Step {
             Step::Block { file, id, .. } => format!("{file}: khối rule «{id}»"),
             Step::Create { rel, .. } => format!("tạo {rel} (không ghi đè nếu đã có)"),
             Step::Ignore(_) => ".gitignore: thêm các dòng còn thiếu".into(),
-            Step::HookPath => "git config core.hooksPath .githooks".into(),
         }
     }
 
@@ -119,10 +117,6 @@ impl Step {
                     .lines()
                     .all(|l| cur.lines().any(|c| c.trim() == l.trim()))
             }
-            Step::HookPath => {
-                git(dir, &["config", "--get", "core.hooksPath"]).trim() == ".githooks"
-                    || !dir.join(".git").exists()
-            }
         }
     }
 
@@ -136,7 +130,7 @@ impl Step {
         };
         match self {
             Step::Block { file, id, body } => {
-                let cur = fs::read_to_string(dir.join(file)).unwrap_or_default();
+                let cur = read_or_empty(&dir.join(file))?;
                 let crlf = cur.contains("\r\n");
                 let out = upsert_block(&cur.replace("\r\n", "\n"), id, body);
                 w(file, if crlf { out.replace('\n', "\r\n") } else { out })
@@ -149,7 +143,7 @@ impl Step {
                 }
             }
             Step::Ignore(lines) => {
-                let mut cur = fs::read_to_string(dir.join(".gitignore")).unwrap_or_default();
+                let mut cur = read_or_empty(&dir.join(".gitignore"))?;
                 for l in lines.lines().filter(|l| !l.trim().is_empty()) {
                     if !cur.lines().any(|c| c.trim() == l.trim()) {
                         if !cur.is_empty() && !cur.ends_with('\n') {
@@ -161,23 +155,20 @@ impl Step {
                 }
                 w(".gitignore", cur)
             }
-            Step::HookPath => {
-                if dir.join(".git").exists() {
-                    git(dir, &["config", "core.hooksPath", ".githooks"]);
-                }
-                Ok(())
-            }
         }
     }
 }
 
-pub fn git(dir: &Path, args: &[&str]) -> String {
-    let mut c = Command::new("git");
-    c.arg("-C").arg(dir).args(args);
-    quiet(&mut c);
-    c.output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default()
+fn read_or_empty(path: &Path) -> Result<String, String> {
+    match fs::read_to_string(path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(String::new()),
+        read => read.map_err(|e| {
+            format!(
+                "{}: không đọc được nên giữ nguyên file ({e})",
+                path.display()
+            )
+        }),
+    }
 }
 
 pub fn quiet(_c: &mut Command) {
@@ -243,11 +234,6 @@ pub fn steps(stacks: &[&str]) -> Vec<Step> {
         rel: ".docs/changes/README.md",
         body: CHANGES,
     });
-    v.push(Step::Create {
-        rel: ".githooks/pre-commit",
-        body: HOOK,
-    });
-    v.push(Step::HookPath);
     v.push(Step::Ignore(ignore));
     v
 }
@@ -341,6 +327,25 @@ mod tests {
             s.apply(&d).unwrap();
         }
         assert!(l.iter().all(|s| s.done(&d)));
+        assert!(!d.join(".githooks").exists());
+        fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn a_file_that_is_not_utf8_is_never_overwritten() {
+        let d = std::env::temp_dir().join(format!("wjutf16{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let utf16 = [0xFF, 0xFE, b'm', 0, b'y', 0];
+        for s in steps(&["go"]) {
+            let file = match &s {
+                Step::Block { file, .. } => *file,
+                Step::Ignore(_) => ".gitignore",
+                Step::Create { .. } => continue,
+            };
+            fs::write(d.join(file), utf16).unwrap();
+            assert!(s.apply(&d).is_err());
+            assert_eq!(fs::read(d.join(file)).unwrap(), utf16);
+        }
         fs::remove_dir_all(&d).ok();
     }
 }
