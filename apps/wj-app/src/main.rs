@@ -241,6 +241,7 @@ struct App {
     profile: String,
     key: String,
     dry: bool,
+    orca: bool,
     period: usize,
     app_names: String,
     loaded: Vec<Tab>,
@@ -269,6 +270,7 @@ impl App {
             profile: String::new(),
             key: String::new(),
             dry: true,
+            orca: false,
             period: 0,
             app_names: "all".into(),
             loaded: vec![],
@@ -416,6 +418,9 @@ impl App {
                         }
                     });
                     ui.end_row();
+                    ui.label("Orca");
+                    ui.checkbox(&mut self.orca, "Thêm skill build bằng worker của Orca");
+                    ui.end_row();
                 });
             },
         );
@@ -424,7 +429,7 @@ impl App {
             ui.colored_label(RED, "Đường dẫn này không phải thư mục.");
             return;
         }
-        let list = steps(&self.chosen());
+        let list = steps(&self.chosen(), self.orca);
         let total = list.len();
         let pending = list.iter().filter(|s| !s.done(&dir)).count();
         let done = total - pending;

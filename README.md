@@ -78,9 +78,26 @@ Download the wj app from the [latest release](https://github.com/wisjoycomm/wj/r
 folder and its stacks (go, web, python, dotnet, rust, unity), read the steps and apply them. It adds
 the shared agent rules and the rules of each stack to `AGENTS.md`, adds missing lines to `.gitignore`,
 and creates `CLAUDE.md`, `GEMINI.md`, `.docs/pitfalls.md` and `.docs/changes/README.md` if they are
-missing. Text you wrote is kept.
+missing. It also adds the read guard and deny rules for `.env` and lockfiles to `.claude/settings.json`
+(the guard needs Node.js), the `product-spec` skill, and a first commit when the folder has none.
+Text and settings you wrote are kept.
 
-From a source checkout, `cargo run -p wj-setup -- <folder>` lists what is missing; add `--apply` to do it.
+`wj-setup` does the same without a window (same release page, or `cargo install --path apps/wj-cli`
+from a source checkout). Without `--apply` it only lists what is missing:
+
+```sh
+wj-setup my-app --stack web --orca --apply
+```
+
+Then work in this order:
+
+1. In your agent, call the `product-spec` skill with the idea (`/product-spec <idea>` in Claude Code).
+   It writes `docs/overview.md`, `docs/architecture.md`, at most 3 specs at a time in `docs/specs/` and
+   clickable screens in `docs/design/`, and opens them in Orca when it is running.
+2. Read them, correct them, and say which ones you approve.
+3. With `--orca` (the Orca box in the app): open the project in Orca and call `/orca-build <feature>`.
+   One agent builds in its own worktree and another reviews against the spec. Try it, then
+   `/orca-build merge <feature>`. Without Orca, ask your agent to build the approved spec.
 
 ## Compare agents
 

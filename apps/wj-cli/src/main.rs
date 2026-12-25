@@ -1,4 +1,4 @@
-//! `wj-setup check` prints the agent comparison. `wj-setup [DIR] [--stack go,rust] [--apply]`: the app's Setup screen without a window.
+//! `wj-setup check` prints the agent comparison. `wj-setup [DIR] [--stack go,rust] [--orca] [--apply]`: the app's Setup screen without a window.
 //! Without --apply it only reports, and exits 1 when something is missing (usable in CI).
 use std::{path::PathBuf, process::ExitCode};
 use wj_core::{STACKS, Step, detect, steps};
@@ -88,22 +88,45 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let mut dir = PathBuf::from(".");
-    let (mut apply, mut chosen) = (false, None::<Vec<String>>);
+    let (mut apply, mut orca, mut chosen) = (false, false, None::<Vec<String>>);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--apply" => apply = true,
+            "--orca" => orca = true,
             "--stack" => {
                 chosen = args
                     .next()
                     .map(|s| s.split(',').map(String::from).collect())
             }
             "-h" | "--help" => {
-                println!("wj-setup [DIR] [--stack go,rust] [--apply]  (default: report only)");
+                println!(
+                    "wj-setup [DIR] [--stack go,rust] [--orca] [--apply]  (default: report only)\n\
+                     --apply  do what is missing; creates DIR and its git repo when needed\n\
+                     --orca   add the orca-build skill: Orca workers build the approved specs\n\
+                     stacks:  {}",
+                    STACKS.map(|s| s.0).join(", ")
+                );
                 return ExitCode::SUCCESS;
+            }
+            _ if a.starts_with('-') => {
+                eprintln!("wj-setup: unknown option {a}");
+                return ExitCode::from(2);
             }
             _ => dir = PathBuf::from(a),
         }
+    }
+    if let Some(bad) = chosen
+        .iter()
+        .flatten()
+        .find(|c| !STACKS.iter().any(|s| s.0 == c.as_str()))
+    {
+        eprintln!("wj-setup: unknown stack {bad}");
+        return ExitCode::from(2);
+    }
+    if apply && let Err(e) = std::fs::create_dir_all(&dir) {
+        eprintln!("wj-setup: {}: {e}", dir.display());
+        return ExitCode::FAILURE;
     }
     if !dir.is_dir() {
         eprintln!("wj-setup: {} is not a folder", dir.display());
@@ -118,7 +141,7 @@ fn main() -> ExitCode {
             None => found.contains(id),
         })
         .collect();
-    let list = steps(&stacks);
+    let list = steps(&stacks, orca);
     let mut pending = 0;
     for s in &list {
         let ok = s.done(&dir);
