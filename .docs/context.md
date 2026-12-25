@@ -212,7 +212,7 @@ Cách đo chất lượng, so với số liệu 2026-11-09:
 
 Đã đưa vào kit của `wj init` (2026-11-12): `BASH_MAX_OUTPUT_LENGTH=15000`, mục **Keep output small** trong
 `AGENTS.md` (bản chung, không có lệnh riêng của job), và hook `wj guard` chặn đọc cả file dài
-(xem [project.md](project.md)). Chưa đưa vào kit: `CLAUDE_CODE_AUTO_COMPACT_WINDOW` và hai hook compact, vì compact
+(từ 0.2.21 là script `.tools/guard/guard.mjs`). Chưa đưa vào kit: `CLAUDE_CODE_AUTO_COMPACT_WINDOW` và hai hook compact, vì compact
 sớm có rủi ro chất lượng và đang chờ kết quả ở endlesswinter.
 
 Lưu ý: `.claude/settings.json` của endlesswinter được git theo dõi. Worker chạy thành phiên Claude riêng trong

@@ -51,7 +51,7 @@ func TestTrashMovesOnlyWhenEveryPathExists(t *testing.T) {
 
 func TestUnknownCommandSuggestsTheNearestOne(t *testing.T) {
 	var out bytes.Buffer
-	for word, want := range map[string]string{"doctr": "wj doctor", "usgae": "wj usage", "plna": "wj plan", "xyzzy123": "wj help"} {
+	for word, want := range map[string]string{"usgae": "wj usage", "xyzzy123": "wj help"} {
 		err := runApp([]string{word}, strings.NewReader(""), &out)
 		if err == nil || !strings.Contains(err.Error(), "không có lệnh") || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", word, err)

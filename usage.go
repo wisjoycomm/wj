@@ -897,17 +897,6 @@ func (s *sessionScanner) overlayFooter(now time.Time) string {
 	return "7d " + compactTokens(week.Total)
 }
 
-// windowTag is the shortest label for a time window, for the overlay's one-line header.
-func windowTag(d time.Duration) string {
-	if d >= 48*time.Hour && d%(24*time.Hour) == 0 {
-		return fmt.Sprintf("%dd", int(d.Hours()/24))
-	}
-	if d >= time.Hour && d%time.Hour == 0 {
-		return fmt.Sprintf("%dh", int(d.Hours()))
-	}
-	return d.String()
-}
-
 // openClaudeProjects reads Claude Code's per-process session markers, so an idle
 // session still counts as open. Codex has no such marker and is seen by activity.
 func (s *sessionScanner) openClaudeProjects() []string {

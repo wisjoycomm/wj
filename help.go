@@ -21,9 +21,8 @@ CHỦ ĐỀ HƯỚNG DẪN
   help apps      cài / cập nhật ứng dụng
   help tools     bộ công cụ dòng lệnh, quản lý cửa sổ
   help net       chẩn đoán & tối ưu độ ổn định mạng Windows (DNS, Wi-Fi, jitter, khôi phục)
-  help init      setup ban đầu cho một project (rule chung, rule theo job, skill Orca)
   help check     xem các agent có khớp cấu hình không
-  help doctor | plan | verify | digest | map | guard | trash    từng lệnh của project
+  help trash     thùng rác cho agent
   help words    giải thích các từ hay gặp (gateway, token, profile...)
 
 CÀI MÁY VÀ KẾT NỐI
@@ -33,6 +32,8 @@ CÀI MÁY VÀ KẾT NỐI
   wj net optimize                tối ưu độ ổn định mạng Windows (tự sao lưu, khôi phục bằng wj net revert)
   wj configure claude            kết nối Claude Code
   wj configure codex             kết nối Codex
+  wj auth ...                    kết nối bằng cờ (gateway, token, API key; xem help claude)
+  wj onboard                     hỏi-đáp từng bước cho máy mới
   wj -use-profile adnx -run      đổi sang kết nối "adnx" và mở Claude
   wj fetch                       cập nhật model mới nhất từ gateway và áp dụng vào mọi tool
   wj models                      lấy lại danh sách model từ gateway (cùng cơ chế với wj fetch)
@@ -44,17 +45,8 @@ XEM TOKEN
   wj proxy run claude            mở Claude qua mitmproxy (tự cài, tự bật)
   wj direct                      Claude gọi thẳng gateway, bỏ proxy đo token
 
-PROJECT: TIẾT KIỆM TOKEN
-  wj init                        cài kit cho project đang đứng (-lite: phần không cần wj)
-  wj doctor                      kiểm tra máy và project, báo vấn đề, sửa (-dry-run chỉ báo, -ai nhờ AI gợi ý)
-  wj digest                      lỗi lặp lại (Claude, Codex, Antigravity), chỗ lãng phí token, memory của project (cho /orca-dream)
-  wj map                         ghi .claude/map.md: mỗi thư mục một dòng, script, asset theo loại, file chính
-  wj plan                        PLAN.md một bảng: task sẵn sàng, check format, worker cho model khác
   wj trash <file>...             chuyển file vào thùng rác thay vì xoá hẳn
 
-AGENT TỰ GỌI (bạn ít khi gõ)
-  wj verify T-01                 worker: kiểm tra một task trong worktree
-  wj guard                       hook cho Claude Code & Antigravity: chặn lượt đọc tốn token (wj init tự gắn)
 
 TOOL NÀY
   wj update                      cập nhật chính tool này
@@ -265,50 +257,6 @@ Dùng chéo model:
   khác hãng, nhưng gateway phải tự chuyển đổi đường đó. Hãng không hỗ trợ chính thức
   việc này: có thể lỗi ở tool, suy luận hoặc nén ngữ cảnh. Kiểm tra bằng wj models test.`
 
-const helpInit = `SETUP BAN ĐẦU CHO MỘT PROJECT
-
-  cd vào project, rồi:
-  wj init                     hỏi loại job (tự phát hiện sẵn), cài rule + skill Orca
-  wj init -type unity         chọn sẵn; nhiều loại thì: -type unity,web
-  wj init -dry-run            xem trước, không ghi gì
-  wj init -update             project đã có kit: không hỏi gì, giữ job và mức cũ, lấy bản kit mới, bỏ file kit cũ
-  wj init -no-merge           không nhờ Claude Code gộp file đã có, không chuyển scripts/ docs/ cũ
-  wj init -lite               chỉ phần không cần wj: rule, quyền, file cấm đọc (không skill Orca, không hook).
-                              Người không cài wj lấy đúng phần này từ wj-kit-lite-<job>.zip trong release
-  wj init -remove             gỡ kit: khối wj trong AGENTS.md, file giống bản kit, hook wj guard, quyền Orca.
-                              File bạn đã sửa và phần bạn tự viết giữ nguyên; file gỡ vào thùng rác.
-                              Thêm -dry-run để chỉ xem danh sách
-
-Loại job: unity, web, go, python, dotnet. Luôn có rule chung cho mọi agent.
-
-Tool cài (cho Claude Code và Antigravity):
-  AGENTS.md              rule chung + rule theo job
-  CLAUDE.md, GEMINI.md   ghi chú riêng cho Claude Code và Antigravity
-  PLAN.md                kế hoạch task (một bảng)
-  .claude/               skill /orca-orchestrator và /orca-dream, subagent orca-worker,
-                         quyền chạy lệnh, file cấm đọc (lockfile, cache, .env),
-                         hook wj guard chặn đọc cả file dài, và giới hạn output Bash
-  .agents/               skills/ (orca-orchestrator, orca-dream wrapper và review-branch cho Antigravity và Codex),
-                         skills.json (trỏ sang .claude/skills, loại trừ orca-orchestrator và orca-dream), hooks.json (hook wj guard cho Antigravity)
-  .claude/settings.local.json   memory của Claude Code nằm trong project (.claude/memory/, vào git), tắt bớt skill (skillOverrides),
-                         không còn ở ~/.claude. File này không vào git: mỗi worktree chạy wj init một lần
-  .gitignore             .tmp/, worktree của worker, thư mục build của job
-
-wj không bắt buộc: thiếu wj thì skill và worker làm tay các bước wj plan, wj verify (tốn token
-hơn) và hook wj guard tự bỏ qua. /orca-dream cần bạn đưa output của wj digest.
-Cách dùng: chạy /orca-orchestrator <mục tiêu> ở đâu (Claude Code, Antigravity hay Codex) thì agent đó làm
-orchestrator; có Orca thì chạy worker qua Orca, không có Orca thì tự gọi nhau trực tiếp (subagent, claude -p, codex exec, agy -p), và /review-branch để duyệt chéo diff. Chi tiết: .docs/project.md.
-
-An toàn khi chạy lại:
-  - File đã có mà khác bản kit không bị ghi đè: Claude Code (claude -p) gộp bản kit vào, giữ mọi dòng
-    của bạn, bản cũ sao lưu .bak-<giờ>. Không có claude, hoặc -no-merge: giữ nguyên.
-  - Project từ kit trước 0.2.13 còn scripts/ hoặc docs/: Claude Code chuyển sang .tools/ và .docs/, sửa
-    chỗ trỏ tới, không commit; file build/CI dùng thì để nguyên.
-  - AGENTS.md: chỉ cập nhật phần nằm giữa dấu wj:begin / wj:end, phần bạn tự viết giữ nguyên.
-  - settings.json và .gitignore: chỉ thêm, không xóa; lệnh bạn đã chặn vẫn bị chặn.
-
-Xong thì commit các file này: worker Orca chỉ thấy file đã commit.`
-
 const helpWords = `GIẢI THÍCH TỪ NGỮ
 
   Gateway / custom domain  Máy chủ trung gian của công ty (vd ai.adnx.vn) cấp key riêng
@@ -349,22 +297,10 @@ func printHelp(args []string, input io.Reader, out io.Writer) error {
 	case "fetch", "models", "model":
 		_, err := fmt.Fprintln(out, helpModels)
 		return err
-	case "init":
-		fmt.Fprintln(out, helpInit)
 	case "check":
 		fmt.Fprintln(out, helpCheck)
-	case "doctor":
-		fmt.Fprintln(out, doctorHelp)
-	case "plan":
-		fmt.Fprintln(out, planHelp)
-	case "verify":
-		fmt.Fprintln(out, verifyHelp)
 	case "trash":
 		fmt.Fprintln(out, trashHelp)
-	case "guard":
-		fmt.Fprintln(out, guardHelp)
-	case "digest", "dream", "map":
-		fmt.Fprintln(out, digestHelp)
 	case "words", "terms", "tu":
 		fmt.Fprintln(out, helpWords)
 	case "flags", "all":

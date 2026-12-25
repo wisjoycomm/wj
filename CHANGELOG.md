@@ -1,7 +1,6 @@
 # Changelog
 
-What changed for your projects and for you, newest first, a few lines per version. `wj init` shows the entries
-newer than the kit a project was set up with.
+What changed for your projects and for you, newest first, a few lines per version.
 
 ## 0.2.26
 - Added manual gateway model support (`wj fetch add ID1,ID2`, `wj fetch remove ID1,ID2`, `wj fetch list`, flags `-add`/`-remove`/`-list`, and Menu 3 item 4) stored per gateway in `~/.wj/custom-models.json` (no credentials stored) for renamed/unlisted models not returned by `/v1/models`.

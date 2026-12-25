@@ -7,9 +7,9 @@ Usage: .tools/release-new-wj-version/release-new-version.sh [-h] [-p] VERSION   
 Releases wj VERSION from the current branch (on main it first makes branch release-VERSION):
   1. needs a clean tree, gh signed in, a "## VERSION" entry in CHANGELOG.md, tag vVERSION not taken
   2. -p: refreshes prices.json (.tools/release-new-wj-version/refresh-model-prices-from-openrouter.sh) and commits it if it changed
-  3. rewrites kit-history.txt (write-kit-history.sh) and commits it if it changed; gofmt -l, go vet, go test (log in .tmp/release/)
-  4. writes VERSION and .claude/wj-kit, commits "chore: release VERSION"
-  5. pushes the branch, opens a PR into main with the CHANGELOG entry, merges it
+  3. cargo xtask ci (log in .tmp/release/)
+  4. writes VERSION, commits "chore: release VERSION"
+  5. pushes the branch, opens a PR into main with the CHANGELOG entry, waits until CI passes on it, merges it
   6. updates local main, tags vVERSION, pushes the tag: GitHub Actions "Release" builds and publishes
   7. waits for that run and prints the release URL and asset count
 Prints one line per step; on failure the last line says what failed. Exit 0 = released.
@@ -56,22 +56,12 @@ if [ $prices -eq 1 ]; then
   fi
 fi
 
-step "kit history"
-sh .tools/release-new-wj-version/write-kit-history.sh
-if [ -n "$(git status --porcelain kit-history.txt)" ]; then
-  git commit -q -m "chore: kit history" kit-history.txt
-fi
-
-step "gofmt, vet, test"
-bad=$(gofmt -l .)
-[ -z "$bad" ] || fail "gofmt: $bad"
-go vet ./... >"$log/vet.log" 2>&1 || fail "go vet, see $log/vet.log"
-go test ./... >"$log/test.log" 2>&1 || fail "go test, see $log/test.log"
+step "cargo xtask ci"
+cargo xtask ci >"$log/ci.log" 2>&1 || fail "cargo xtask ci, see $log/ci.log"
 
 step "bump to $ver"
 printf '%s\n' "$ver" > VERSION
-printf '%s\n' "$ver" > .claude/wj-kit
-git add VERSION .claude/wj-kit
+git add VERSION
 git diff --cached --quiet || git commit -q -m "chore: release $ver"
 
 step "PR into main"
@@ -81,6 +71,14 @@ if [ "$(gh pr view "$branch" --json state -q .state 2>/dev/null || true)" != OPE
   gh pr create --base main --head "$branch" --title "Release $ver" --body-file "$log/body.md" >"$log/pr.log" 2>&1 \
     || fail "gh pr create, see $log/pr.log"
 fi
+
+step "wait for CI on the PR"
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  gh pr checks "$branch" --json name -q '.[].name' 2>/dev/null | grep -q . && break
+  sleep 5
+done
+gh pr checks "$branch" --watch --fail-fast >"$log/checks.log" 2>&1 \
+  || fail "CI on the PR did not pass, nothing merged or tagged: see $log/checks.log"
 gh pr merge "$branch" --merge --subject "Merge pull request: release $ver" >>"$log/pr.log" 2>&1 \
   || fail "gh pr merge, see $log/pr.log"
 tail -n 1 "$log/pr.log"

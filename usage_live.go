@@ -134,54 +134,6 @@ func liveMark(status string) string {
 	return " ○"
 }
 
-func statusText(status string) string {
-	switch status {
-	case "busy":
-		return "đang trả lời"
-	case "idle":
-		return "rảnh"
-	case "":
-		return "?"
-	}
-	return status
-}
-
-func kindText(kind string) string {
-	switch kind {
-	case "interactive":
-		return "cửa sổ"
-	case "bg":
-		return "nền"
-	case "":
-		return "-"
-	}
-	return kind
-}
-
-// printLiveSessions writes the block of open sessions. tokens is what each used in the
-// period shown, so an open session that did nothing yet shows 0.
-func printLiveSessions(out io.Writer, live []liveSession, tokens map[string]int64, now time.Time) {
-	if len(live) == 0 {
-		return
-	}
-	fmt.Fprintf(out, "Phiên Claude Code đang mở (%d):  ● đang trả lời, ○ rảnh\n", len(live))
-	rows := make([][]string, 0, len(live))
-	for _, l := range live {
-		since := "-"
-		if !l.Started.IsZero() {
-			since = l.Started.Local().Format("01-02 15:04")
-			if l.Started.Local().Format("2006-01-02") == now.Format("2006-01-02") {
-				since = l.Started.Local().Format("15:04")
-			}
-		}
-		rows = append(rows, []string{strings.TrimSpace(liveMark(l.Status)), shortID(l.ID), l.Project, statusText(l.Status), kindText(l.Kind), since, compactTokens(tokens[l.ID])})
-	}
-	renderTable(out, []string{"", "SESSION", "PROJECT", "TRẠNG THÁI", "LOẠI", "MỞ TỪ", "TOKEN KỲ NÀY"},
-		[]bool{true, true, true, true, true, true, false}, rows)
-	fmt.Fprintln(out, "(Codex và OpenCode không ghi lại phiên đang mở nên chưa nhận biết được.)")
-	fmt.Fprintln(out)
-}
-
 // flexInt reads a whole number written either as a JSON number or as a string of
 // digits: Claude Code writes procStart as a string. Anything else reads as 0.
 type flexInt int64

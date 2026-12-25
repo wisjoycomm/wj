@@ -1,0 +1,9 @@
+[package]
+name = "wj-app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+wj-core = { path = "../../crates/core" }
+eframe = "0.31"
+rfd = "0.15"

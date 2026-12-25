@@ -14,7 +14,7 @@ const trashHelp = `CHUYỂN FILE VÀO THÙNG RÁC (không xoá vĩnh viễn)
 Windows: Recycle Bin. macOS: ~/.Trash. Linux: thùng rác XDG (~/.local/share/Trash).
 Khôi phục bằng trình quản lý file như mọi thứ khác trong thùng rác.
 Không chuyển được (khác ổ đĩa, hết quyền) thì lệnh báo lỗi và để nguyên file: nó không
-bao giờ xoá hẳn. Agent dùng lệnh này thay cho rm; wj doctor cũng dọn file tạm bằng nó.`
+bao giờ xoá hẳn. Agent dùng lệnh này thay cho rm.`
 
 // moveToTrash is how wj removes anything that is not its own: to the trash,
 // so a wrong guess can be undone. Tests replace it.

@@ -34,6 +34,12 @@ func main() {
 	}
 }
 
+// exitError ends the process with this code and prints nothing more, so the
+// last line of output stays the one the caller reads.
+type exitError int
+
+func (e exitError) Error() string { return fmt.Sprintf("exit %d", int(e)) }
+
 // pick returns the first id containing every needle and none of the exclusions.
 func pick(ids []string, needles []string, exclude []string) string {
 	for _, id := range ids {

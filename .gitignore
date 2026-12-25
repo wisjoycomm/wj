@@ -14,3 +14,5 @@ coverage.out
 CLAUDE.local.md
 
 .claude/memory/
+/target/
+**/*.rs.bk

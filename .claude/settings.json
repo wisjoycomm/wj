@@ -9,7 +9,7 @@
       {
         "hooks": [
           {
-            "command": "command -v wj >/dev/null 2>&1 && wj guard || true",
+            "command": "command -v node >/dev/null 2>&1 && node \"$CLAUDE_PROJECT_DIR/.tools/guard/guard.mjs\" || true",
             "type": "command"
           }
         ],
@@ -36,11 +36,6 @@
       "Bash(go vet *)",
       "Bash(go build *)",
       "Bash(gofmt -l *)",
-      "Agent(orca-worker)",
-      "Bash(orca status)",
-      "Bash(orca orchestration worker-start *)",
-      "Bash(orca orchestration check *)",
-      "Bash(orca orchestration worker-list *)",
       "Bash(git add *)",
       "Bash(git commit *)"
     ],
@@ -60,7 +55,9 @@
       "PowerShell(gh run watch *)",
       "PowerShell(gh release view *)",
       "Bash(git push)",
-      "Bash(git push *)"
+      "Bash(git push *)",
+      "PowerShell(git push)",
+      "PowerShell(git push *)"
     ],
     "defaultMode": "acceptEdits",
     "deny": [
@@ -100,7 +97,9 @@
       "Bash(git reset --hard)",
       "Bash(git reset --hard *)",
       "Bash(git clean *)",
-      "Read(/PLAN-ARCHIVE.md)",
+      "PowerShell(git reset --hard)",
+      "PowerShell(git reset --hard *)",
+      "PowerShell(git clean *)",
       "Read(**/go.sum)",
       "Read(**/vendor/**)"
     ]
