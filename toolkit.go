@@ -16,92 +16,89 @@ import (
 //go:embed toolkit/windows/*.ps1 toolkit/unix/*.sh
 var bundledToolkit embed.FS
 
+// appCommand is one top-level wj command. runApp, the "did you mean" of a
+// typo and the help parity test all read this one table.
+type appCommand struct {
+	names []string
+	run   func(args []string, in io.Reader, out io.Writer) error
+}
+
+func homeRun(f func([]string, io.Writer, string) error) func([]string, io.Reader, io.Writer) error {
+	return func(a []string, _ io.Reader, out io.Writer) error {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		return f(a, out, home)
+	}
+}
+
+func outRun(f func([]string, io.Writer) error) func([]string, io.Reader, io.Writer) error {
+	return func(a []string, _ io.Reader, out io.Writer) error { return f(a, out) }
+}
+
+var appCommandTable = []appCommand{
+	{[]string{"apps", "status"}, func(a []string, in io.Reader, out io.Writer) error { return newAppManager().run(a, in, out) }},
+	{[]string{"configure"}, configureClient},
+	{[]string{"update"}, outRun(updateSelf)},
+	{[]string{"version", "--version", "-version"}, func(_ []string, _ io.Reader, out io.Writer) error {
+		fmt.Fprintln(out, "wj", strings.TrimSpace(buildVersion))
+		return nil
+	}},
+	{[]string{"auth"}, runCLI},
+	{[]string{"tools"}, runToolkit},
+	{[]string{"net", "network"}, runNet},
+	{[]string{"proxy"}, runProxy},
+	{[]string{"direct"}, outRun(runDirectCommand)},
+	{[]string{"check"}, outRun(runCheck)},
+	{[]string{"trash"}, outRun(runTrash)},
+	{[]string{"usage"}, runUsage},
+	{[]string{"overlay"}, homeRun(runOverlay)},
+	{[]string{"fetch"}, func(a []string, in io.Reader, out io.Writer) error {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		return runFetch(a, in, out, home)
+	}},
+	{[]string{"models"}, func(a []string, in io.Reader, out io.Writer) error {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		return runModels(a, in, out, home)
+	}},
+	{[]string{"onboard"}, func(a []string, in io.Reader, out io.Writer) error {
+		if len(a) != 0 {
+			return errors.New("onboard chỉ chạy dạng hỏi-đáp, không nhận tham số; dùng tools hoặc auth nếu muốn chạy bằng lệnh")
+		}
+		return onboard(in, out)
+	}},
+	{[]string{"help", "-h", "--help", "-help", "/?"}, printHelp},
+}
+
 func runApp(args []string, input io.Reader, out io.Writer) error {
 	if len(args) == 0 {
 		return mainMenu(input, out)
 	}
-	switch args[0] {
-	case "apps", "status":
-		return newAppManager().run(args[1:], input, out)
-	case "configure":
-		return configureClient(args[1:], input, out)
-	case "update":
-		return updateSelf(args[1:], out)
-	case "version", "--version", "-version":
-		fmt.Fprintln(out, "wj", strings.TrimSpace(buildVersion))
-		return nil
-	case "auth":
-		return runCLI(args[1:], input, out)
-	case "tools":
-		return runToolkit(args[1:], input, out)
-	case "net", "network":
-		return runNet(args[1:], input, out)
-	case "proxy":
-		return runProxy(args[1:], input, out)
-	case "direct":
-		return runDirectCommand(args[1:], out)
-	case "check":
-		return runCheck(args[1:], out)
-	case "doctor":
-		return runDoctor(args[1:], input, out)
-	case "plan":
-		return runPlan(args[1:], out)
-	case "verify":
-		return runVerify(args[1:], out)
-	case "digest":
-		return runDigest(args[1:], out)
-	case "trash":
-		return runTrash(args[1:], out)
-	case "map":
-		return runMap(out)
-	case "guard":
-		return runGuard(args[1:], input, out)
-	case "init":
-		return runInit(args[1:], input, out)
-	case "usage":
-		return runUsage(args[1:], input, out)
-	case "overlay":
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
+	for _, c := range appCommandTable {
+		for _, n := range c.names {
+			if n == args[0] {
+				return c.run(args[1:], input, out)
+			}
 		}
-		return runOverlay(args[1:], out, home)
-	case "fetch":
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		return runFetch(args[1:], input, out, home)
-	case "models":
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		return runModels(args[1:], input, out, home)
-	case "onboard":
-		if len(args) != 1 {
-			return errors.New("onboard chỉ chạy dạng hỏi-đáp, không nhận tham số; dùng tools hoặc auth nếu muốn chạy bằng lệnh")
-		}
-		return onboard(input, out)
-	case "help", "-h", "--help", "-help", "/?":
-		return printHelp(args[1:], input, out)
-	default:
-		// A word that is not a command is a typo, not connection flags.
-		if !strings.HasPrefix(args[0], "-") {
-			return unknownCommand(args[0])
-		}
-		return runCLI(args, input, out)
 	}
+	// A word that is not a command is a typo, not connection flags.
+	if !strings.HasPrefix(args[0], "-") {
+		return unknownCommand(args[0])
+	}
+	return runCLI(args, input, out)
 }
-
-// appCommands are the words runApp knows, for the "did you mean" of a typo.
-var appCommands = []string{"apps", "status", "configure", "update", "version", "auth", "tools", "net", "proxy", "direct", "check",
-	"doctor", "plan", "verify", "digest", "map", "trash", "guard", "init", "usage", "overlay", "fetch", "models", "onboard", "help"}
 
 func unknownCommand(word string) error {
 	best, bestDistance := "", 3
 	lower := strings.ToLower(word)
-	for _, name := range appCommands {
+	for _, name := range appCommandNames() {
 		if d := editDistance(lower, name); d < bestDistance {
 			best, bestDistance = name, d
 		}
@@ -158,15 +155,13 @@ const mainMenuText = `
 Wisjoy wj %s
 
    1. Ứng dụng & môi trường (cài đặt, gỡ cài đặt, setup hệ thống)
-   2. Setup project (rule, skill Orca)
-   3. Kết nối và cấu hình agent (gateway, model, kiểm tra cấu hình)
-   4. Kiểm tra máy và project, sửa vấn đề (wj doctor)
-   5. Cập nhật wj
+   2. Kết nối và cấu hình agent (gateway, model, kiểm tra cấu hình)
+   3. Cập nhật wj
 
    h. Hướng dẫn nhanh      0. Thoát
 `
 
-const menuPrompt = "Chọn [0-5, h]"
+const menuPrompt = "Chọn [0-3, h]"
 
 type menuItem struct {
 	label string
@@ -230,7 +225,6 @@ func agentConfigMenu(input io.Reader, out io.Writer) error {
 		}},
 		{"Thử model nào dùng được, tốn vài token (wj models test)", func() error { return runApp([]string{"models", "test"}, input, out) }},
 		{"Kiểm tra cấu hình các agent có khớp không (wj check)", func() error { return runCheck(nil, out) }},
-		{"Tự kiểm tra máy, báo và sửa vấn đề (wj doctor)", func() error { return runDoctor(nil, input, out) }},
 		{"Đo token qua mitmproxy, cho app khác Claude/Codex", func() error { return proxyMenu(input, out) }},
 	}, input, out)
 }
@@ -257,19 +251,15 @@ func mainMenu(input io.Reader, out io.Writer) error {
 		case "1":
 			err = appsMenu(input, out)
 		case "2":
-			err = initMenu(input, out)
-		case "3":
 			err = agentConfigMenu(input, out)
-		case "4":
-			err = runDoctor(nil, input, out)
-		case "5":
+		case "3":
 			if yes(menuAnswer(input, out, "Tải bản wj mới nhất? [y/N, Enter = huỷ]")) {
 				err = updateSelf(nil, out)
 			}
 		case "h", "?", "help":
 			err = printHelp(nil, input, out)
 		default:
-			fmt.Fprintln(out, "Không có mục này. Gõ số từ 0 đến 5, hoặc h để xem hướng dẫn.")
+			fmt.Fprintln(out, "Không có mục này. Gõ số từ 0 đến 3, hoặc h để xem hướng dẫn.")
 		}
 		reportMenuResult(out, err)
 	}
@@ -583,4 +573,13 @@ func executeToolkitScript(action, module string, useItemsMode bool, selectedGrou
 	refreshProcessPath()
 	fmt.Fprintln(out, "Xong. Mở terminal mới để nhận PATH/profile mới.")
 	return nil
+}
+
+// appCommandNames is the first (public) name of each command.
+func appCommandNames() []string {
+	var out []string
+	for _, c := range appCommandTable {
+		out = append(out, c.names[0])
+	}
+	return out
 }

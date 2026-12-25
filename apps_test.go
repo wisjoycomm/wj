@@ -140,9 +140,9 @@ func TestMenuReturnsAfterReadOnlyOperationsWithoutNetwork(t *testing.T) {
 	http.DefaultTransport = r
 	t.Cleanup(func() { http.DefaultTransport = previous })
 	var out bytes.Buffer
-	// Unified install checklist skipped, agent config guidance directly via menu 3, help, invalid choice, exit.
+	// Unified install checklist skipped, agent config guidance directly via menu 2, help, invalid choice, exit.
 	// Never choose menu items that install software: tests must not change the machine.
-	err := mainMenu(strings.NewReader("1\n1\n\n0\n3\n1\ncursor\n0\n1\n0\nh\ninvalid\n0\n"), &out)
+	err := mainMenu(strings.NewReader("1\n1\n\n0\n2\n1\ncursor\n0\n1\n0\nh\ninvalid\n0\n"), &out)
 	if err != nil || r.calls != 0 {
 		t.Fatal(err, r.calls)
 	}
@@ -169,13 +169,13 @@ func TestSubMenuRunsChoiceAndGoesBack(t *testing.T) {
 	}
 }
 
-func TestMenuThreeOpensAgentConfigDirectly(t *testing.T) {
+func TestMenuTwoOpensAgentConfigDirectly(t *testing.T) {
 	var out bytes.Buffer
-	if err := mainMenu(strings.NewReader("3\n0\n0\n"), &out); err != nil {
+	if err := mainMenu(strings.NewReader("2\n0\n0\n"), &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "Kết nối và cấu hình agent") || strings.Contains(out.String(), "Xem token mọi project") {
-		t.Errorf("menu 3 should go straight to agent config:\n%s", out.String())
+		t.Errorf("menu 2 should go straight to agent config:\n%s", out.String())
 	}
 }
 
@@ -288,11 +288,11 @@ func TestReplaceRunningExecutable(t *testing.T) {
 
 func TestMenuZeroGoesBackOneLevel(t *testing.T) {
 	var out bytes.Buffer
-	// Main > Agent config (3) > mitmproxy menu (8), then 0 three times, one level each.
-	if err := mainMenu(strings.NewReader("3\n8\n0\n0\n0\n"), &out); err != nil {
+	// Main > Agent config (2) > mitmproxy menu (7), then 0 three times, one level each.
+	if err := mainMenu(strings.NewReader("2\n7\n0\n0\n0\n"), &out); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Count(out.String(), "Chọn [0-8]"); got != 2 {
+	if got := strings.Count(out.String(), "Chọn [0-7]"); got != 2 {
 		t.Errorf("agent config shown %d times, want 2:\n%s", got, out.String())
 	}
 	if got := strings.Count(out.String(), menuPrompt); got != 2 {
@@ -323,8 +323,6 @@ func TestEveryQuestionCancelsWithZero(t *testing.T) {
 		"new machine":       func() error { r, w := in("0\n"); return onboard(r, w) },
 		"new machine apps":  func() error { r, w := in("\n0\n"); return onboard(r, w) },
 		"new machine last":  func() error { r, w := in("\n\n\n0\n"); return onboard(r, w) },
-		"project folder":    func() error { r, w := in("0\n"); return initMenu(r, w) },
-		"project stacks":    func() error { r, w := in("0\n"); return runInit([]string{root}, r, w) },
 		"claude connection": claude("0\n"),
 		"claude apps":       claude("1\n0\n"),
 		"claude domain":     claude("1\n\n0\n"),

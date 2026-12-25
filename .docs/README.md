@@ -14,8 +14,8 @@ Hoặc xem từng phần:
 | [Token](token.md) | Xem token theo project và cả máy, bật overlay |
 | [Giảm context](context.md) | Token tăng vọt: tìm nguyên nhân, giảm context mà không mất thông tin |
 | [Gateway](gateway.md) | Lỗi `tool_reference` của gateway đổi tên tool: cách nhận ra, bằng chứng, script kiểm tra mọi gateway |
-| [Project](project.md) | Setup rule và skill cho một project, so cấu hình giữa các agent |
+| [Pitfalls](pitfalls.md) | Lỗi đã mắc và luật ngăn lại; đọc trước khi sửa |
 | [Phát hành](release.md) | Người bảo trì repo: phát hành bản wj mới bằng một lệnh |
 
 Trong terminal: `wj help`, hoặc `wj help claude`, `codex`, `models`, `usage`, `proxy`,
-`apps`, `tools`, `net`, `init`, `check`.
+`apps`, `tools`, `net`, `check`. Setup project: mở app wj (thư mục `app/`).

@@ -36,11 +36,6 @@
       "Bash(go vet *)",
       "Bash(go build *)",
       "Bash(gofmt -l *)",
-      "Agent(orca-worker)",
-      "Bash(orca status)",
-      "Bash(orca orchestration worker-start *)",
-      "Bash(orca orchestration check *)",
-      "Bash(orca orchestration worker-list *)",
       "Bash(git add *)",
       "Bash(git commit *)"
     ],
@@ -100,7 +95,6 @@
       "Bash(git reset --hard)",
       "Bash(git reset --hard *)",
       "Bash(git clean *)",
-      "Read(/PLAN-ARCHIVE.md)",
       "Read(**/go.sum)",
       "Read(**/vendor/**)"
     ]

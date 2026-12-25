@@ -6,3 +6,6 @@
 - Reuse existing components, styles and data-fetching patterns before creating new ones.
 - Keep user-facing pages accessible: real buttons and links, labels on form fields, and text alternatives for images.
 - Start a dev server only when the task needs it, in the background, and stop it when you finish.
+- Every control works by keyboard, with a visible focus and a name that starts with its visible label. Text keeps 4.5:1 contrast and controls 3:1; colour is never the only signal.
+- Colours, sizes and fonts come from the project's design tokens or theme, not from literals in a component. User-facing text goes through the translation system if the project has one.
+- Fix what lint and the typechecker report; don't silence them (`eslint-disable`, `@ts-ignore`, `any`) without a reason in the report.

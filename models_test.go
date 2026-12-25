@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -275,4 +276,18 @@ func TestStreamVerdict(t *testing.T) {
 			t.Errorf("%q = %q, want %q", body, got, want)
 		}
 	}
+}
+
+func readText(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func init() {
+	// Unit tests never touch a network: unless a test says otherwise, every model works.
+	verifyClaudeModels = func(_ connectionProfile, ids []string) []string { return ids }
 }
