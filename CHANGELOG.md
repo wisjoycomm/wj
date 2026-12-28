@@ -2,6 +2,11 @@
 
 What changed for your projects and for you, newest first, a few lines per version.
 
+## 0.3.5
+- The installers and `wj update` also install `wj-setup` beside `wj`, with the same SHA-256 check. There is no `wj-setup` build for macOS
+  and ARM64 yet: there they say so and install only `wj`.
+- On a machine that has 0.3.4 or older, run `wj update` twice: the first run brings the new `wj`, the second adds `wj-setup`.
+
 ## 0.3.4
 - Setup renames the feature table Product Craft writes (`docs/PLAN.md` or `.docs/PLAN.md`) to `.docs/feature-status.md`, so the only
   `PLAN.md` left is the task table in the project root. A `PLAN.md` you wrote yourself keeps its name. Goes with Product Craft 0.10.0,
