@@ -30,6 +30,9 @@ Once per session: `orca status` must print `runtimeReachable: true` (else ask th
 (`-h` lists the commands); it gives the ID, checks the row and keeps the limits, so don't work around a refusal: tell
 the user what it said.
 
+A table from before this tool that breaks the limits (`check` says so): ask the user, then `git mv PLAN.md docs/later/old-plan.md`,
+commit that, and `add` again only the tasks being done or next. IDs go on from the old ones.
+
 | Column | Values |
 |---|---|
 | Pri | `P0` urgent, `P1`, `P2`. Later than that is not a row: it stays in the spec or in `docs/later/` |

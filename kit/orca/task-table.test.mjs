@@ -48,6 +48,12 @@ test("a finished task moves to the archive and its ID is never used again", (t) 
   assert.match(p.go("add", "Next", "--sp", "1"), /^\| SON-02 /);
 });
 
+test("IDs of an older table that was put aside are not used again", (t) => {
+  const p = project(t);
+  p.write("docs/later/old-plan.md", "| SON-41 | old |\n");
+  assert.match(p.go("add", "Next", "--sp", "1"), /^\| SON-42 /);
+});
+
 test("done is refused without a check or with a commit that does not exist", (t) => {
   const p = project(t);
   p.go("add", "Fix", "--sp", "1");

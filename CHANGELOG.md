@@ -3,9 +3,10 @@
 What changed for your projects and for you, newest first, a few lines per version.
 
 ## 0.3.0
-- **Removed from `wj`:** `init`, `doctor`, `plan`, `verify`, `digest`, `map` and `guard`. Stay on 0.2.26 while a project still
-  calls them (search its `.claude/` and `.agents/` for `wj verify`, `wj plan`, `wj guard`). A `wj guard` hook stops blocking without a
-  message; `wj init -update` with 0.2.26 replaces it with the script in `.tools/guard/`.
+- **Removed from `wj`:** `init`, `doctor`, `plan`, `verify`, `digest`, `map` and `guard`. Run the new setup once in each project made
+  with 0.2.26 or older: until then its workers can't run `wj verify`, and its `wj guard` hook lets every read through without a message.
+- That setup takes the old parts out: the older Orca skills and worker move to `.tmp/wj-old-kit/` (copy back what you had changed in
+  them), hooks and permissions that call a removed command go away, and other lines that still call one are listed. `PLAN.md` is not touched.
 - Setting up a project moved to two new programs in each release: `wj-app` (a window) and `wj-setup` (a command; `wj-setup <folder>
   --orca --apply`). They add the shared rules, the rules of each stack, the `product-spec` skill, the read guard and a first commit, and
   keep the text and settings you wrote.
@@ -13,8 +14,6 @@ What changed for your projects and for you, newest first, a few lines per versio
   riskier ones, and `docs/tasks/<ID>.md` for a task that stopped half-way, so another computer can go on.
 - It comes with `.tools/task-table/task-table.mjs`, which keeps that table and its limits. Unity projects also get
   `.tools/unity-editor-kitwright/`, so an agent without Unity tools can use the open editor.
-- A project that already has the older `orca-orchestrator` keeps its files; only its rules in `AGENTS.md` are replaced. To take the new
-  ones, delete `.claude/skills/orca-orchestrator/`, `.agents/skills/orca-orchestrator/` and `.claude/agents/orca-worker.md` first.
 
 ## 0.2.26
 - Added manual gateway model support (`wj fetch add ID1,ID2`, `wj fetch remove ID1,ID2`, `wj fetch list`, flags `-add`/`-remove`/`-list`, and Menu 3 item 4) stored per gateway in `~/.wj/custom-models.json` (no credentials stored) for renamed/unlisted models not returned by `/v1/models`.

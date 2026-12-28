@@ -82,6 +82,10 @@ missing. It also adds the read guard and deny rules for `.env` and lockfiles to 
 (the guard needs Node.js), the `product-spec` skill, and a first commit when the folder has none.
 Text and settings you wrote are kept.
 
+A project set up by wj 0.2.26 or older is brought over in the same step: the old Orca skills and worker move to
+`.tmp/wj-old-kit/`, hooks and permissions that call a removed `wj` command go away, and lines in your own files that
+still call one are listed for you to fix.
+
 `wj-setup` does the same without a window (same release page, or `cargo install --path apps/wj-cli`
 from a source checkout). Without `--apply` it only lists what is missing:
 

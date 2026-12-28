@@ -28,6 +28,7 @@ const OPTIONS = ["task", "pri", "sp", "status", "agent", "depends", "scope", "ve
 const PLAN = "PLAN.md";
 const ARCHIVE = "PLAN-ARCHIVE.md";
 const TASKS = "docs/tasks";
+const OLD_PLAN = "docs/later/old-plan.md";
 const ALLOWED = {
   Pri: ["P0", "P1", "P2"],
   SP: ["1", "2", "3", "5"],
@@ -103,7 +104,7 @@ function find(rows, id) {
 }
 
 function usedIds(root) {
-  return [...`${read(root, PLAN)}\n${read(root, ARCHIVE)}`.matchAll(/^\|\s*([A-Z]+)-(\d+)\s*\|/gm)];
+  return [...[PLAN, ARCHIVE, OLD_PLAN].map((file) => read(root, file)).join("\n").matchAll(/^\|\s*([A-Z]+)-(\d+)\s*\|/gm)];
 }
 
 function nextId(root) {
