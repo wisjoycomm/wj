@@ -2,9 +2,15 @@
 
 What changed for your projects and for you, newest first, a few lines per version.
 
+## 0.3.2
+- Project docs (`overview.md`, `architecture.md`, `specs/`, `design/`, `tasks/`, `later/`, `reviews/`, `tests/`) are now in `.docs/`. Setup moves them
+  from `docs/` in a project it set up before; commit the move yourself. Tools that read `docs/` will no longer find them.
+- Setup now updates wj's own skills, worker and tools (your different copy goes to `.tmp/wj-old-kit/`). Before, it left them as they were,
+  so the 0.3.1 text below only reaches an existing project with this version.
+
 ## 0.3.1
 - `/orca-orchestrator` no longer investigates a goal itself while planning (running the editor, comparing screenshots, reading code for
-  causes): that becomes the first task, for a worker. Run `wj-setup <folder> --orca --apply` once in a project to get the new text.
+  causes): that becomes the first task, for a worker.
 - `wj-setup --apply` marks each step it did as `done` and says at the end whether anything is left.
 
 ## 0.3.0

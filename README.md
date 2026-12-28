@@ -86,6 +86,9 @@ A project set up by wj 0.2.26 or older is brought over in the same step: the old
 `.tmp/wj-old-kit/`, hooks and permissions that call a removed `wj` command go away, and lines in your own files that
 still call one are listed for you to fix.
 
+Running setup again updates wj's own skills, worker and tools; a copy you had changed goes to `.tmp/wj-old-kit/` first
+(`.claude/models.md` is yours and stays). It also moves the project docs of an earlier setup from `docs/` into `.docs/`.
+
 `wj-setup` does the same without a window (same release page, or `cargo install --path apps/wj-cli`
 from a source checkout). Without `--apply` it only lists what is missing:
 
@@ -96,8 +99,8 @@ wj-setup my-app --stack web --orca --apply
 Then work in this order:
 
 1. In your agent, call the `product-spec` skill with the idea (`/product-spec <idea>` in Claude Code).
-   It writes `docs/overview.md`, `docs/architecture.md`, at most 3 specs at a time in `docs/specs/` and
-   clickable screens in `docs/design/`, and opens them in Orca when it is running.
+   It writes `.docs/overview.md`, `.docs/architecture.md`, at most 3 specs at a time in `.docs/specs/` and
+   clickable screens in `.docs/design/`, and opens them in Orca when it is running.
 2. Read them, correct them, and say which ones you approve.
 3. With `--orca` (the Orca box in the app): open the project in Orca and call `/orca-orchestrator <goal>`.
    It splits the goal into small tasks in `PLAN.md`; `go` starts one Orca tab per task, and riskier tasks are
@@ -108,7 +111,7 @@ Then work in this order:
 | File | What it is |
 |---|---|
 | `PLAN.md`, `PLAN-ARCHIVE.md` | At most 20 tasks being done or next, and the finished ones |
-| `docs/tasks/<ID>.md` | Where a half-done task stopped and what comes next |
+| `.docs/tasks/<ID>.md` | Where a half-done task stopped and what comes next |
 | `.tools/task-table/task-table.mjs` | The tool that changes the table (needs Node.js; `-h` lists its commands) |
 | `.claude/models.md` | Which agent does which kind of task. Edit it |
 
