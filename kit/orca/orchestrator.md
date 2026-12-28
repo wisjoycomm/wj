@@ -44,6 +44,9 @@ commit that, and `add` again only the tasks being done or next. IDs go on from t
 | Session | The dispatch ID of its worker |
 
 ## 1. Plan
+- Planning is not investigating. Use searches, specs and `PLAN.md` only: don't run the app or editor, compare
+  screenshots or read source to find causes. A goal that needs that is itself the first task: give it a row, and its
+  worker writes what it found in `docs/tasks/<ID>.md`.
 - Find the files with a search first. Rows of 1-3 files each. A feature is split only when its spec says
   `status: approved` or later.
 - Only the rows the user is likely to say `go` to next. Say in chat what else the goal needs.
