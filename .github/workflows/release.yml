@@ -43,7 +43,6 @@ jobs:
       matrix:
         include:
           - {os: windows-latest, name: wj-app-windows-amd64.exe, bin: wj-app.exe}
-          - {os: macos-latest, name: wj-app-macos-arm64, bin: wj-app}
           - {os: ubuntu-latest, name: wj-app-linux-amd64, bin: wj-app}
     runs-on: ${{ matrix.os }}
     steps:

@@ -74,7 +74,7 @@ the public install commands fetch the latest **published** binary, not local cha
 ## Set up a project
 
 Download the wj app from the [latest release](https://github.com/wisjoycomm/wj/releases/latest):
-`wj-app-windows-amd64.exe`, `wj-app-macos-arm64` or `wj-app-linux-amd64`. Open it, pick the project
+`wj-app-windows-amd64.exe` or `wj-app-linux-amd64` (on macOS build it: `cargo install --path apps/wj-app`). Open it, pick the project
 folder and its stacks (go, web, python, dotnet, rust, unity), read the steps and apply them. It adds
 the shared agent rules and the rules of each stack to `AGENTS.md`, adds missing lines to `.gitignore`,
 and creates `CLAUDE.md`, `GEMINI.md`, `.docs/pitfalls.md` and `.docs/changes/README.md` if they are

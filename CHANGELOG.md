@@ -8,7 +8,7 @@ What changed for your projects and for you, newest first, a few lines per versio
 - That setup takes the old parts out: the older Orca skills and worker move to `.tmp/wj-old-kit/` (copy back what you had changed in
   them), hooks and permissions that call a removed command go away, and other lines that still call one are listed. `PLAN.md` is not touched.
 - Setting up a project moved to two new programs in each release: `wj-app` (a window) and `wj-setup` (a command; `wj-setup <folder>
-  --orca --apply`). They add the shared rules, the rules of each stack, the `product-spec` skill, the read guard and a first commit, and
+  --orca --apply`), for Windows and Linux; on macOS build them from source. They add the shared rules, the rules of each stack, the `product-spec` skill, the read guard and a first commit, and
   keep the text and settings you wrote.
 - The Orca option adds `/orca-orchestrator`: small tasks in a `PLAN.md` table of at most 20 rows, one Orca tab per task, a review for the
   riskier ones, and `docs/tasks/<ID>.md` for a task that stopped half-way, so another computer can go on.
