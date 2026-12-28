@@ -30,27 +30,27 @@ Once per session: `orca status` must print `runtimeReachable: true` (else ask th
 (`-h` lists the commands); it gives the ID, checks the row and keeps the limits, so don't work around a refusal: tell
 the user what it said.
 
-A table from before this tool that breaks the limits (`check` says so): ask the user, then `git mv PLAN.md docs/later/old-plan.md`,
+A table from before this tool that breaks the limits (`check` says so): ask the user, then `git mv PLAN.md .docs/later/old-plan.md`,
 commit that, and `add` again only the tasks being done or next. IDs go on from the old ones.
 
 | Column | Values |
 |---|---|
-| Pri | `P0` urgent, `P1`, `P2`. Later than that is not a row: it stays in the spec or in `docs/later/` |
+| Pri | `P0` urgent, `P1`, `P2`. Later than that is not a row: it stays in the spec or in `.docs/later/` |
 | SP | `1` `2` `3` `5`, by the table in `AGENTS.md`. Bigger: split it |
 | Agent | From `.claude/models.md`: `claude:sonnet`, `codex`, `codex:<model>`... |
 | Scope | The paths it may change, in backticks |
 | Verify | One command in backticks, or `-` for the project's usual check |
-| Notes | At most 100 characters. More goes in `docs/tasks/<ID>.md` |
+| Notes | At most 100 characters. More goes in `.docs/tasks/<ID>.md` |
 | Session | The dispatch ID of its worker |
 
 ## 1. Plan
 - Planning is not investigating. Use searches, specs and `PLAN.md` only: don't run the app or editor, compare
   screenshots or read source to find causes. A goal that needs that is itself the first task: give it a row, and its
-  worker writes what it found in `docs/tasks/<ID>.md`.
+  worker writes what it found in `.docs/tasks/<ID>.md`.
 - Find the files with a search first. Rows of 1-3 files each. A feature is split only when its spec says
   `status: approved` or later.
 - Only the rows the user is likely to say `go` to next. Say in chat what else the goal needs.
-- When a worker needs more than the row says, write `docs/tasks/<ID>.md`: the goal, the acceptance cases it has to pass
+- When a worker needs more than the row says, write `.docs/tasks/<ID>.md`: the goal, the acceptance cases it has to pass
   (the spec and their numbers), what to leave alone.
 - A job by hand that this plan needs more than once, or that an earlier task already did by hand, is a tool: check
   `.tools/` first, and if nothing there does it, make its script the first row, with the others depending on it.
@@ -90,7 +90,7 @@ Orca wakes you with the worker's message or with a `check` command to run: run e
   `git show <hash>`; change nothing; report each real defect as `file:line`, what goes wrong and how to fix it, or `none`.
   - Defects: send them to the builder once (`orca orchestration send --to dispatch:<its Session> --subject '<ID> fix' --body-file <file>`),
     then record its answer. No second review: what is still wrong is `PARTIAL` and the user's to decide.
-- **PARTIAL** or **BLOCKED**: `docs/tasks/<ID>.md` must be there; the worker writes it. If it couldn't, write it yourself
+- **PARTIAL** or **BLOCKED**: `.docs/tasks/<ID>.md` must be there; the worker writes it. If it couldn't, write it yourself
   from its last message. Suggest one next step.
 - Something only the user can judge (feel, looks): `PARTIAL`, Notes `waits for you: <what to try>`.
 - **TOOLS** names a script: tell the user what it does. It names a job done by hand: suggest a row of SP 1 that turns it

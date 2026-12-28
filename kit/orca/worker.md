@@ -13,10 +13,10 @@ The prompt has one PLAN.md row:
 `| ID | Task | Pri | SP | Status | Agent | Depends | Scope | Verify | Notes | Session |`.
 Without a row or an ID like `SON-01`, reply
 `TASK: ? | STATUS: BLOCKED | FILES: - | CHECKED: - | TOOLS: - | SUMMARY: no task row given` and stop.
-If `docs/tasks/<ID>.md` exists, read it: it has the details, or where the last worker stopped.
+If `.docs/tasks/<ID>.md` exists, read it: it has the details, or where the last worker stopped.
 
 ## 2. Change only what is in Scope
-- Your files: Scope, `docs/tasks/<ID>.md`, and what step 3 allows. Never edit, revert or format another changed file.
+- Your files: Scope, `.docs/tasks/<ID>.md`, and what step 3 allows. Never edit, revert or format another changed file.
 - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `PLAN.md`, `PLAN-ARCHIVE.md`, `.claude/` and `.agents/` are shared: change them only when Scope names them.
 - Before changing a function's signature or behaviour, search for its callers.
 - Never stash, reset, checkout, rebase or switch branches: that would destroy other people's changes.
@@ -44,9 +44,9 @@ git commit -m "<ID>: <what changed, under 70 characters>" -- <those files>
 ```
 
 Never `git add -A`. On an `index.lock` error wait a few seconds and try again, at most 3 times. Never push or merge.
-BLOCKED: commit only `docs/tasks/<ID>.md`.
+BLOCKED: commit only `.docs/tasks/<ID>.md`.
 
-PARTIAL or BLOCKED: before you report, write `docs/tasks/<ID>.md` (at most 30 lines) and commit it. Another computer has
+PARTIAL or BLOCKED: before you report, write `.docs/tasks/<ID>.md` (at most 30 lines) and commit it. Another computer has
 only this file to go on, so never point to `.tmp/`:
 
 ```

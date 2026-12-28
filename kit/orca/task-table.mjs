@@ -14,9 +14,9 @@ const HELP = `Keeps the task table in PLAN.md, so nobody edits it by hand.
       --pri P1  --agent claude:sonnet  --depends SON-01  --scope "\`src/a.ts\`"  --verify "\`npm test\`"  --notes ""
   set <ID> [--status DOING] [--session <dispatch id of its worker>] [the options of add]
   done <ID> --commit <hash> --checked "<what was run or tried, and seen>"
-                                moves the row to PLAN-ARCHIVE.md and deletes docs/tasks/<ID>.md
+                                moves the row to PLAN-ARCHIVE.md and deletes .docs/tasks/<ID>.md
   drop <ID> --notes "<why>"     the same for a task that will not be done
-  save "<message>"              commits PLAN.md, PLAN-ARCHIVE.md and docs/tasks, nothing else
+  save "<message>"              commits PLAN.md, PLAN-ARCHIVE.md and .docs/tasks, nothing else
 
 Status: TODO, DOING, PARTIAL, BLOCKED. A finished task has no row here.
 Limits: 20 rows; 3 half-done (PARTIAL or BLOCKED), then no TODO task may start.
@@ -27,8 +27,8 @@ const ARCHIVE_COLUMNS = [...COLUMNS, "Commit", "Archived"];
 const OPTIONS = ["task", "pri", "sp", "status", "agent", "depends", "scope", "verify", "notes", "session", "commit", "checked"];
 const PLAN = "PLAN.md";
 const ARCHIVE = "PLAN-ARCHIVE.md";
-const TASKS = "docs/tasks";
-const OLD_PLAN = "docs/later/old-plan.md";
+const TASKS = ".docs/tasks";
+const OLD_PLAN = ".docs/later/old-plan.md";
 const ALLOWED = {
   Pri: ["P0", "P1", "P2"],
   SP: ["1", "2", "3", "5"],

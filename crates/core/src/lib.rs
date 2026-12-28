@@ -71,6 +71,17 @@ const OLD_KIT_FILES: [&str; 8] = [
     ".claude/wj-merged.json",
 ];
 const OLD_KIT_BACKUP: &str = ".tmp/wj-old-kit";
+const PROJECT_DOCS: [&str; 8] = [
+    "overview.md",
+    "architecture.md",
+    "specs",
+    "design",
+    "tasks",
+    "later",
+    "reviews",
+    "tests",
+];
+const USER_OWNED: &str = ".claude/models.md";
 const REMOVED_COMMANDS: [&str; 7] = ["init", "doctor", "plan", "verify", "digest", "map", "guard"];
 pub const BASE_IGNORE: &str =
     ".tmp/\n.claude/settings.local.json\n.claude/worktrees/\nCLAUDE.local.md\n";
@@ -150,6 +161,11 @@ pub enum Step {
         rel: &'static str,
         body: &'static str,
     },
+    Update {
+        rel: &'static str,
+        body: &'static str,
+    },
+    Move(&'static str),
     Lines {
         file: &'static str,
         lines: String,
@@ -200,6 +216,15 @@ fn without_old_calls(value: &Value, kit: &str) -> Value {
         ),
         other => other.clone(),
     }
+}
+
+fn docs_to_move(dir: &Path) -> Vec<&'static str> {
+    let set_up =
+        fs::read_to_string(dir.join("AGENTS.md")).is_ok_and(|text| text.contains(&begin("specs")));
+    PROJECT_DOCS
+        .into_iter()
+        .filter(|name| set_up && dir.join("docs").join(name).exists())
+        .collect()
 }
 
 fn old_kit_files(dir: &Path) -> Vec<String> {
@@ -316,6 +341,10 @@ impl Step {
         match self {
             Step::Block { file, id, .. } => format!("{file}: khối rule «{id}»"),
             Step::Create { rel, .. } => format!("tạo {rel} (không ghi đè nếu đã có)"),
+            Step::Update { rel, .. } => {
+                format!("{rel}: bản của wj (bản đang có, nếu khác, chép vào {OLD_KIT_BACKUP}/)")
+            }
+            Step::Move(name) => format!("chuyển docs/{name} vào .docs/{name}"),
             Step::Lines { file, .. } => format!("{file}: thêm các dòng còn thiếu"),
             Step::Settings { rel, .. } => {
                 format!(
@@ -335,6 +364,11 @@ impl Step {
         match self {
             Step::Block { file, id, body } => has_block(&read(file), id, body),
             Step::Create { rel, .. } => dir.join(rel).exists(),
+            Step::Update { rel, body } => {
+                dir.join(rel).exists()
+                    && read(rel).replace("\r\n", "\n") == body.replace("\r\n", "\n")
+            }
+            Step::Move(name) => !dir.join("docs").join(name).exists(),
             Step::Lines { file, lines } => {
                 let cur = read(file);
                 lines
@@ -369,6 +403,27 @@ impl Step {
                 } else {
                     w(rel, (*body).to_string())
                 }
+            }
+            Step::Update { rel, body } => {
+                if self.done(dir) {
+                    return Ok(());
+                }
+                let cur = read_or_empty(&dir.join(rel))?;
+                if !cur.is_empty() {
+                    w(&format!("{OLD_KIT_BACKUP}/{rel}"), cur)?;
+                }
+                w(rel, (*body).to_string())
+            }
+            Step::Move(name) => {
+                let (from, to) = (dir.join("docs").join(name), dir.join(".docs").join(name));
+                if to.exists() {
+                    return Err(format!(".docs/{name} đã có: gộp docs/{name} vào bằng tay"));
+                }
+                let failed = |e| format!("docs/{name}: chưa chuyển được ({e})");
+                fs::create_dir_all(dir.join(".docs")).map_err(failed)?;
+                fs::rename(from, to).map_err(failed)?;
+                fs::remove_dir(dir.join("docs")).ok();
+                Ok(())
             }
             Step::Settings { rel, body } => {
                 let (_, wanted) = settings_now_and_wanted(&dir.join(rel), body)?;
@@ -463,6 +518,7 @@ pub fn detect(dir: &Path) -> Vec<&'static str> {
 
 pub fn steps(dir: &Path, stacks: &[&str], orca: bool) -> Vec<Step> {
     let mut v: Vec<Step> = old_kit_files(dir).into_iter().map(Step::Retire).collect();
+    v.extend(docs_to_move(dir).into_iter().map(Step::Move));
     v.push(Step::Block {
         file: "AGENTS.md",
         id: "base".into(),
@@ -522,11 +578,10 @@ pub fn steps(dir: &Path, stacks: &[&str], orca: bool) -> Vec<Step> {
     if stacks.contains(&"unity") {
         files.push(UNITY_CALLER);
     }
-    v.extend(
-        files
-            .into_iter()
-            .map(|(rel, body)| Step::Create { rel, body }),
-    );
+    v.extend(files.into_iter().map(|(rel, body)| match rel {
+        USER_OWNED => Step::Create { rel, body },
+        _ => Step::Update { rel, body },
+    }));
     v.push(Step::Settings {
         rel: ".claude/settings.json",
         body: SETTINGS,
@@ -543,8 +598,10 @@ pub fn steps(dir: &Path, stacks: &[&str], orca: bool) -> Vec<Step> {
         .iter()
         .map(|s| match s {
             Step::Block { file, .. } | Step::Lines { file, .. } => *file,
-            Step::Create { rel, .. } | Step::Settings { rel, .. } => *rel,
-            Step::Retire(_) | Step::FirstCommit(_) => ".gitignore",
+            Step::Create { rel, .. } | Step::Update { rel, .. } | Step::Settings { rel, .. } => {
+                *rel
+            }
+            Step::Retire(_) | Step::Move(_) | Step::FirstCommit(_) => ".gitignore",
         })
         .collect();
     made.dedup();
@@ -724,6 +781,35 @@ mod tests {
     }
 
     #[test]
+    fn a_set_up_project_gets_new_kit_files_and_one_docs_folder() {
+        let d = std::env::temp_dir().join(format!("wjdocs{}", std::process::id()));
+        let put = |rel: &str, text: &str| {
+            fs::create_dir_all(d.join(rel).parent().unwrap()).unwrap();
+            fs::write(d.join(rel), text).unwrap();
+        };
+        let read = |rel: &str| fs::read_to_string(d.join(rel)).unwrap();
+        let skill = ".claude/skills/orca-orchestrator/SKILL.md";
+        put("docs/specs/a.md", "spec");
+        put("docs/mine.md", "mine");
+        assert!(docs_to_move(&d).is_empty());
+        put("AGENTS.md", &upsert_block("", "specs", "old"));
+        put(skill, "older text");
+        put(USER_OWNED, "my models");
+        git(&d, &["init", "-q"]).unwrap();
+        git(&d, &["config", "user.name", "test"]).unwrap();
+        git(&d, &["config", "user.email", "test@example.com"]).unwrap();
+        for s in steps(&d, &[], true) {
+            s.apply(&d).unwrap();
+        }
+        assert_eq!(read(".docs/specs/a.md"), "spec");
+        assert_eq!(read("docs/mine.md"), "mine");
+        assert!(read(skill).contains("task-table.mjs"));
+        assert_eq!(read(&format!("{OLD_KIT_BACKUP}/{skill}")), "older text");
+        assert_eq!(read(USER_OWNED), "my models");
+        fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
     fn only_orca_projects_get_the_orca_skill() {
         let has_orca = |orca| {
             steps(Path::new(""), &[], orca)
@@ -742,11 +828,13 @@ mod tests {
             let file = match &s {
                 Step::Block { file, .. } => *file,
                 Step::Lines { file, .. } => *file,
-                Step::Settings { rel, .. } => {
+                Step::Settings { rel, .. } | Step::Update { rel, .. } => {
                     fs::create_dir_all(d.join(rel).parent().unwrap()).unwrap();
                     *rel
                 }
-                Step::Create { .. } | Step::Retire(_) | Step::FirstCommit(_) => continue,
+                Step::Create { .. } | Step::Retire(_) | Step::Move(_) | Step::FirstCommit(_) => {
+                    continue;
+                }
             };
             fs::write(d.join(file), utf16).unwrap();
             assert!(s.apply(&d).is_err());

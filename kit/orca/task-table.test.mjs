@@ -31,7 +31,7 @@ function project(t) {
 }
 
 function halfDone(p, id) {
-  p.write(`docs/tasks/${id}.md`, "stopped here\n");
+  p.write(`.docs/tasks/${id}.md`, "stopped here\n");
   p.go("set", id, "--status", "PARTIAL");
 }
 
@@ -44,13 +44,13 @@ test("a finished task moves to the archive and its ID is never used again", (t) 
   assert.ok(!p.read("PLAN.md").includes("SON-01"));
   assert.match(p.read("PLAN-ARCHIVE.md"), /SON-01 .* DONE .* played the shop /);
   assert.ok(p.read("PLAN-ARCHIVE.md").includes(`| ${p.git("rev-parse", "--short", "HEAD")} |`));
-  assert.ok(!p.exists("docs/tasks/SON-01.md"));
+  assert.ok(!p.exists(".docs/tasks/SON-01.md"));
   assert.match(p.go("add", "Next", "--sp", "1"), /^\| SON-02 /);
 });
 
 test("IDs of an older table that was put aside are not used again", (t) => {
   const p = project(t);
-  p.write("docs/later/old-plan.md", "| SON-41 | old |\n");
+  p.write(".docs/later/old-plan.md", "| SON-41 | old |\n");
   assert.match(p.go("add", "Next", "--sp", "1"), /^\| SON-42 /);
 });
 
@@ -115,7 +115,7 @@ test("save commits the plan files and leaves other work alone", (t) => {
   p.write("game.txt", "2\n");
   p.git("add", "game.txt");
   p.go("save", "plan: SON-01 partial");
-  assert.equal(p.git("show", "--name-only", "--format=", "HEAD"), "PLAN.md\ndocs/tasks/SON-01.md");
+  assert.equal(p.git("show", "--name-only", "--format=", "HEAD"), ".docs/tasks/SON-01.md\nPLAN.md");
   p.go("drop", "SON-01", "--notes", "changed our mind");
   p.go("save", "plan: SON-01 dropped");
   assert.equal(p.git("status", "--porcelain"), "M  game.txt");
