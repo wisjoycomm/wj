@@ -101,7 +101,7 @@ git push -q origin "v$ver"
 step "wait for Release workflow"
 run=""
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-  run=$(gh run list --workflow release.yml --branch "v$ver" --limit 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+  run=$(gh run list --workflow release.yml --branch "v$ver" --commit "$(git rev-parse HEAD)" --limit 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
   [ -n "$run" ] && break
   sleep 5
 done
