@@ -13,3 +13,12 @@ changes; the switch worked, the pull refused, and the failure was read as "still
 
 **A `&&` chain hid a failure.** A hook failed mid-chain, but later separate lines still ran.
 - Run commit, push and merge as separate steps and read each result.
+
+## Release
+
+**0.3.0 was merged and tagged before macOS was tested.** GitHub had no macOS machine and ended three jobs as cancelled; `gh pr checks
+--watch --fail-fast` exits 0 for those, and the script trusted it. The release build then failed on a bug those jobs would have shown.
+- Read the result of each check (`--json bucket`), not the exit code of the command that waits for them.
+
+**`\b` in `git grep -E` found nothing on macOS.** Its regex library has no `\b`, and no match is not an error.
+- Use `git grep -w` for whole words.

@@ -77,8 +77,13 @@ for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
   gh pr checks "$branch" --json name -q '.[].name' 2>/dev/null | grep -q . && break
   sleep 5
 done
-gh pr checks "$branch" --watch --fail-fast >"$log/checks.log" 2>&1 \
-  || fail "CI on the PR did not pass, nothing merged or tagged: see $log/checks.log"
+gh pr checks "$branch" --watch --fail-fast >"$log/checks.log" 2>&1 || true
+results=$(gh pr checks "$branch" --json bucket,name,link -q '.[] | "\(.bucket) \(.name) \(.link)"') || true
+echo "$results" >>"$log/checks.log"
+[ -n "$results" ] || fail "can't read the CI results of the PR, nothing merged or tagged"
+bad=$(echo "$results" | grep -Ev '^(pass|skipping) ' || true)
+[ -z "$bad" ] || fail "CI on the PR did not pass, nothing merged or tagged:
+$bad"
 gh pr merge "$branch" --merge --subject "Merge pull request: release $ver" >>"$log/pr.log" 2>&1 \
   || fail "gh pr merge, see $log/pr.log"
 tail -n 1 "$log/pr.log"

@@ -227,13 +227,13 @@ pub fn has_orca(dir: &Path) -> bool {
 }
 
 pub fn old_calls(dir: &Path) -> Vec<String> {
-    let pattern = format!("\\bwj ({})\\b", REMOVED_COMMANDS.join("|"));
+    let pattern = format!("wj ({})", REMOVED_COMMANDS.join("|"));
     let found = git(
         dir,
         &[
             "grep",
             "--untracked",
-            "-nIoE",
+            "-nIowE",
             &pattern,
             "--",
             "AGENTS.md",

@@ -29,6 +29,7 @@ Mỗi bước in một dòng `== ...`. Lỗi thì dòng cuối là `FAIL: ...`, 
 
 ## Khi hỏng
 
+- Job macOS báo `not acquired by Runner`: GitHub thiếu máy, code không sai. Chạy lại job đó (`gh run rerun <id> --failed`), qua hết rồi chạy lại script.
 - Hỏng trước khi đẩy tag: sửa nguyên nhân rồi chạy lại cùng lệnh. Commit nâng version đã có thì không tạo lại,
   PR đang mở thì dùng lại.
 - Workflow `Release` hỏng sau khi đã đẩy tag: đừng chạy lại script (tag đã có). Xem `gh run view <id> --log-failed`,
