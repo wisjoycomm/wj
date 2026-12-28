@@ -80,10 +80,14 @@ fn ci(r: &Path) -> bool {
             &["test", "--workspace", "--quiet"],
         )
         && step(
-            "guard tests",
+            "tests of the scripts projects get",
             r,
             "node",
-            &["--test", ".tools/guard/guard.test.mjs"],
+            &[
+                "--test",
+                ".tools/guard/guard.test.mjs",
+                "kit/orca/task-table.test.mjs",
+            ],
         )
         && layers::check(r)
         && secrets::secrets(r, false)

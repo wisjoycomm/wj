@@ -282,6 +282,7 @@ impl App {
     fn redetect(&mut self) {
         let found = detect(Path::new(&self.dir));
         self.stacks = STACKS.iter().map(|s| (s.0, found.contains(&s.0))).collect();
+        self.orca = has_orca(Path::new(&self.dir));
     }
 
     fn chosen(&self) -> Vec<&'static str> {
@@ -419,7 +420,13 @@ impl App {
                     });
                     ui.end_row();
                     ui.label("Orca");
-                    ui.checkbox(&mut self.orca, "Thêm skill build bằng worker của Orca");
+                    ui.add_enabled(
+                        !has_orca(Path::new(&self.dir)),
+                        egui::Checkbox::new(
+                            &mut self.orca,
+                            "Thêm orca-orchestrator: bảng task ngắn, mỗi task một tab Orca",
+                        ),
+                    );
                     ui.end_row();
                 });
             },
@@ -429,7 +436,7 @@ impl App {
             ui.colored_label(RED, "Đường dẫn này không phải thư mục.");
             return;
         }
-        let list = steps(&self.chosen(), self.orca);
+        let list = steps(&dir, &self.chosen(), self.orca);
         let total = list.len();
         let pending = list.iter().filter(|s| !s.done(&dir)).count();
         let done = total - pending;
@@ -468,6 +475,11 @@ impl App {
                         s.apply(&dir)
                             .map_or_else(|e| format!("LỖI {e}"), |_| format!("xong: {}", s.label()))
                     })
+                    .chain(
+                        old_calls(&dir)
+                            .into_iter()
+                            .map(|line| format!("CÒN gọi lệnh wj đã bỏ, cần sửa tay: {line}")),
+                    )
                     .collect::<Vec<_>>()
                     .join("\n");
             }

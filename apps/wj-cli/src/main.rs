@@ -1,7 +1,7 @@
 //! `wj-setup check` prints the agent comparison. `wj-setup [DIR] [--stack go,rust] [--orca] [--apply]`: the app's Setup screen without a window.
-//! Without --apply it only reports, and exits 1 when something is missing (usable in CI).
+//! Without --apply it only reports, and exits 1 when something is left to do (usable in CI).
 use std::{path::PathBuf, process::ExitCode};
-use wj_core::{STACKS, Step, detect, steps};
+use wj_core::{STACKS, Step, detect, has_orca, old_calls, steps};
 
 /// `apps list` | `apps install|update NAMES [-dry-run]`, the same as `wj apps`.
 fn apps(a: &[String]) -> ExitCode {
@@ -102,8 +102,9 @@ fn main() -> ExitCode {
             "-h" | "--help" => {
                 println!(
                     "wj-setup [DIR] [--stack go,rust] [--orca] [--apply]  (default: report only)\n\
-                     --apply  do what is missing; creates DIR and its git repo when needed\n\
-                     --orca   add the orca-build skill: Orca workers build the approved specs\n\
+                     --apply  do what is left; creates DIR and its git repo when needed, and takes out\n\
+                     \x20        the parts of wj 0.2.26 or older (moved to .tmp/wj-old-kit/)\n\
+                     --orca   add orca-orchestrator: a short task table and one Orca tab per task\n\
                      stacks:  {}",
                     STACKS.map(|s| s.0).join(", ")
                 );
@@ -141,11 +142,11 @@ fn main() -> ExitCode {
             None => found.contains(id),
         })
         .collect();
-    let list = steps(&stacks, orca);
+    let list = steps(&dir, &stacks, orca || has_orca(&dir));
     let mut pending = 0;
     for s in &list {
         let ok = s.done(&dir);
-        println!("{} {}", if ok { "ok     " } else { "missing" }, s.label());
+        println!("{} {}", if ok { "ok  " } else { "todo" }, s.label());
         if !ok {
             pending += 1;
             if apply && let Err(e) = Step::apply(s, &dir) {
@@ -153,6 +154,11 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
+    }
+    let left = if apply { old_calls(&dir) } else { vec![] };
+    if !left.is_empty() {
+        println!("\nstill calls a wj command that no longer exists, fix by hand:");
+        left.iter().for_each(|line| println!("  {line}"));
     }
     if pending > 0 && !apply {
         return ExitCode::FAILURE;

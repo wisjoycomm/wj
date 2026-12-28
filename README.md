@@ -82,6 +82,10 @@ missing. It also adds the read guard and deny rules for `.env` and lockfiles to 
 (the guard needs Node.js), the `product-spec` skill, and a first commit when the folder has none.
 Text and settings you wrote are kept.
 
+A project set up by wj 0.2.26 or older is brought over in the same step: the old Orca skills and worker move to
+`.tmp/wj-old-kit/`, hooks and permissions that call a removed `wj` command go away, and lines in your own files that
+still call one are listed for you to fix.
+
 `wj-setup` does the same without a window (same release page, or `cargo install --path apps/wj-cli`
 from a source checkout). Without `--apply` it only lists what is missing:
 
@@ -95,9 +99,22 @@ Then work in this order:
    It writes `docs/overview.md`, `docs/architecture.md`, at most 3 specs at a time in `docs/specs/` and
    clickable screens in `docs/design/`, and opens them in Orca when it is running.
 2. Read them, correct them, and say which ones you approve.
-3. With `--orca` (the Orca box in the app): open the project in Orca and call `/orca-build <feature>`.
-   One agent builds in its own worktree and another reviews against the spec. Try it, then
-   `/orca-build merge <feature>`. Without Orca, ask your agent to build the approved spec.
+3. With `--orca` (the Orca box in the app): open the project in Orca and call `/orca-orchestrator <goal>`.
+   It splits the goal into small tasks in `PLAN.md`; `go` starts one Orca tab per task, and riskier tasks are
+   reviewed by another agent. Small fixes need no spec. Without Orca, ask your agent to build the approved spec.
+
+`--orca` also adds what those tasks share, all committed so another computer can go on:
+
+| File | What it is |
+|---|---|
+| `PLAN.md`, `PLAN-ARCHIVE.md` | At most 20 tasks being done or next, and the finished ones |
+| `docs/tasks/<ID>.md` | Where a half-done task stopped and what comes next |
+| `.tools/task-table/task-table.mjs` | The tool that changes the table (needs Node.js; `-h` lists its commands) |
+| `.claude/models.md` | Which agent does which kind of task. Edit it |
+
+Each computer has its own letters for task IDs: `git config wj.planPrefix ABC`. A Unity project also gets
+`.tools/unity-editor-kitwright/`, so an agent without Unity tools can use the open editor. A job done by hand twice
+becomes a script in `.tools/`; the shared rules ask every agent for that.
 
 ## Compare agents
 
