@@ -82,6 +82,8 @@ const PROJECT_DOCS: [&str; 9] = [
     "reviews",
     "tests",
 ];
+const FEATURE_TABLE: &str = ".docs/feature-status.md";
+const FEATURE_TABLE_MARK: &str = "<!-- Written by Product Craft";
 const USER_OWNED: &str = ".claude/models.md";
 const REMOVED_COMMANDS: [&str; 7] = ["init", "doctor", "plan", "verify", "digest", "map", "guard"];
 pub const BASE_IGNORE: &str =
@@ -166,7 +168,10 @@ pub enum Step {
         rel: &'static str,
         body: &'static str,
     },
-    Move(&'static str),
+    Move {
+        from: String,
+        to: String,
+    },
     Lines {
         file: &'static str,
         lines: String,
@@ -219,12 +224,29 @@ fn without_old_calls(value: &Value, kit: &str) -> Value {
     }
 }
 
-fn docs_to_move(dir: &Path) -> Vec<&'static str> {
+fn docs_to_move(dir: &Path) -> Vec<Step> {
     let set_up =
         fs::read_to_string(dir.join("AGENTS.md")).is_ok_and(|text| text.contains(&begin("specs")));
+    if !set_up {
+        return vec![];
+    }
+    let is_feature_table = |rel: &str| {
+        fs::read_to_string(dir.join(rel)).is_ok_and(|text| text.starts_with(FEATURE_TABLE_MARK))
+    };
+    let moved_before = Some(".docs/PLAN.md".to_string()).filter(|rel| is_feature_table(rel));
     PROJECT_DOCS
-        .into_iter()
-        .filter(|name| set_up && dir.join("docs").join(name).exists())
+        .iter()
+        .map(|name| format!("docs/{name}"))
+        .filter(|rel| dir.join(rel).exists())
+        .chain(moved_before)
+        .map(|from| Step::Move {
+            to: if is_feature_table(&from) {
+                FEATURE_TABLE.into()
+            } else {
+                format!(".{from}")
+            },
+            from,
+        })
         .collect()
 }
 
@@ -345,7 +367,7 @@ impl Step {
             Step::Update { rel, .. } => {
                 format!("{rel}: bản của wj (bản đang có, nếu khác, chép vào {OLD_KIT_BACKUP}/)")
             }
-            Step::Move(name) => format!("chuyển docs/{name} vào .docs/{name}"),
+            Step::Move { from, to } => format!("chuyển {from} thành {to}"),
             Step::Lines { file, .. } => format!("{file}: thêm các dòng còn thiếu"),
             Step::Settings { rel, .. } => {
                 format!(
@@ -369,7 +391,7 @@ impl Step {
                 dir.join(rel).exists()
                     && read(rel).replace("\r\n", "\n") == body.replace("\r\n", "\n")
             }
-            Step::Move(name) => !dir.join("docs").join(name).exists(),
+            Step::Move { from, .. } => !dir.join(from).exists(),
             Step::Lines { file, lines } => {
                 let cur = read(file);
                 lines
@@ -415,14 +437,13 @@ impl Step {
                 }
                 w(rel, (*body).to_string())
             }
-            Step::Move(name) => {
-                let (from, to) = (dir.join("docs").join(name), dir.join(".docs").join(name));
-                if to.exists() {
-                    return Err(format!(".docs/{name} đã có: gộp docs/{name} vào bằng tay"));
+            Step::Move { from, to } => {
+                if dir.join(to).exists() {
+                    return Err(format!("{to} đã có: gộp {from} vào bằng tay"));
                 }
-                let failed = |e| format!("docs/{name}: chưa chuyển được ({e})");
+                let failed = |e| format!("{from}: chưa chuyển được ({e})");
                 fs::create_dir_all(dir.join(".docs")).map_err(failed)?;
-                fs::rename(from, to).map_err(failed)?;
+                fs::rename(dir.join(from), dir.join(to)).map_err(failed)?;
                 fs::remove_dir(dir.join("docs")).ok();
                 Ok(())
             }
@@ -519,7 +540,7 @@ pub fn detect(dir: &Path) -> Vec<&'static str> {
 
 pub fn steps(dir: &Path, stacks: &[&str], orca: bool) -> Vec<Step> {
     let mut v: Vec<Step> = old_kit_files(dir).into_iter().map(Step::Retire).collect();
-    v.extend(docs_to_move(dir).into_iter().map(Step::Move));
+    v.extend(docs_to_move(dir));
     v.push(Step::Block {
         file: "AGENTS.md",
         id: "base".into(),
@@ -602,7 +623,7 @@ pub fn steps(dir: &Path, stacks: &[&str], orca: bool) -> Vec<Step> {
             Step::Create { rel, .. } | Step::Update { rel, .. } | Step::Settings { rel, .. } => {
                 *rel
             }
-            Step::Retire(_) | Step::Move(_) | Step::FirstCommit(_) => ".gitignore",
+            Step::Retire(_) | Step::Move { .. } | Step::FirstCommit(_) => ".gitignore",
         })
         .collect();
     made.dedup();
@@ -809,6 +830,17 @@ mod tests {
         assert!(read(skill).contains("task-table.mjs"));
         assert_eq!(read(&format!("{OLD_KIT_BACKUP}/{skill}")), "older text");
         assert_eq!(read(USER_OWNED), "my models");
+
+        let table = format!("{FEATURE_TABLE_MARK} from docs/specs -->");
+        for old in ["docs/PLAN.md", ".docs/PLAN.md"] {
+            put(old, &table);
+            for s in docs_to_move(&d) {
+                s.apply(&d).unwrap();
+            }
+            assert!(!d.join(old).exists());
+            assert_eq!(read(FEATURE_TABLE), table);
+            fs::remove_file(d.join(FEATURE_TABLE)).unwrap();
+        }
         fs::remove_dir_all(&d).ok();
     }
 
@@ -835,7 +867,10 @@ mod tests {
                     fs::create_dir_all(d.join(rel).parent().unwrap()).unwrap();
                     *rel
                 }
-                Step::Create { .. } | Step::Retire(_) | Step::Move(_) | Step::FirstCommit(_) => {
+                Step::Create { .. }
+                | Step::Retire(_)
+                | Step::Move { .. }
+                | Step::FirstCommit(_) => {
                     continue;
                 }
             };

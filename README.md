@@ -87,7 +87,8 @@ A project set up by wj 0.2.26 or older is brought over in the same step: the old
 still call one are listed for you to fix.
 
 Running setup again updates wj's own skills, worker and tools; a copy you had changed goes to `.tmp/wj-old-kit/` first
-(`.claude/models.md` is yours and stays). It also moves the project docs of an earlier setup from `docs/` into `.docs/`.
+(`.claude/models.md` is yours and stays). It also moves the project docs of an earlier setup from `docs/` into `.docs/`;
+the feature table Product Craft writes (`PLAN.md` there) becomes `.docs/feature-status.md`, so the only `PLAN.md` is the task table.
 
 `wj-setup` does the same without a window (same release page, or `cargo install --path apps/wj-cli`
 from a source checkout). Without `--apply` it only lists what is missing:
