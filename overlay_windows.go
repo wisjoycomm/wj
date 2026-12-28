@@ -45,11 +45,13 @@ const (
 	csDblClks       = 0x0008
 	wsPopup         = 0x80000000
 	wsExTopmost     = 0x00000008
+	wsExTransparent = 0x00000020
 	wsExToolWindow  = 0x00000080
 	wsExLayered     = 0x00080000
 	wsExNoActivate  = 0x08000000
 	ulwAlpha        = 2
 	acSrcAlpha      = 1
+	windowAlpha     = 153
 	swShowNoActive  = 4
 	swpNoActivate   = 0x0010
 	swpNoZOrder     = 0x0004
@@ -380,7 +382,7 @@ func runOverlay(args []string, out io.Writer, home string) error {
 		return err
 	}
 	_ = cmd.Process.Release()
-	fmt.Fprintln(out, "Đã mở overlay token. Kéo để đổi chỗ, chuột phải để đóng (hoặc: wj overlay stop).")
+	fmt.Fprintln(out, "Đã mở overlay token. Chuột bấm xuyên qua overlay; đóng: wj overlay stop")
 	return nil
 }
 
@@ -413,7 +415,7 @@ func overlayLoop(window string, sinceSet bool, home string) error {
 	if atom, _, err := registerClassEx.Call(uintptr(unsafe.Pointer(&wc))); atom == 0 {
 		return fmt.Errorf("không tạo được cửa sổ: %w", err)
 	}
-	hwnd, _, err := createWindowEx.Call(wsExTopmost|wsExToolWindow|wsExLayered|wsExNoActivate,
+	hwnd, _, err := createWindowEx.Call(wsExTopmost|wsExTransparent|wsExToolWindow|wsExLayered|wsExNoActivate,
 		uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(class)), wsPopup, 0, 0, 10, 10, 0, 0, instance, 0)
 	if hwnd == 0 {
 		return fmt.Errorf("không tạo được cửa sổ: %w", err)
@@ -906,7 +908,7 @@ func overlayRender(hwnd uintptr) {
 	}
 	size := winSize{l.width, l.height}
 	var source winPoint
-	blend := [4]byte{0, 0, 255, acSrcAlpha}
+	blend := [4]byte{0, 0, windowAlpha, acSrcAlpha}
 	var moveTo *winPoint // nil keeps the window where it is
 	if position, moved := overlayKeepOnScreen(hwnd, l.width, l.height); moved {
 		moveTo = &position
