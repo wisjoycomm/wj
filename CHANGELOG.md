@@ -2,6 +2,11 @@
 
 What changed for your projects and for you, newest first, a few lines per version.
 
+## 0.3.4
+- Setup renames the feature table Product Craft writes (`docs/PLAN.md` or `.docs/PLAN.md`) to `.docs/feature-status.md`, so the only
+  `PLAN.md` left is the task table in the project root. A `PLAN.md` you wrote yourself keeps its name. Goes with Product Craft 0.10.0,
+  which writes the new name itself; an older Product Craft makes `docs/PLAN.md` again.
+
 ## 0.3.3
 - `wj overlay` is view only: clicks pass through to the window below, except on the small square in its top-left corner (drag,
   double-click to expand, right-click for the menu). The whole overlay is fainter, at 60% of before.
