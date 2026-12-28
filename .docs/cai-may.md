@@ -13,7 +13,7 @@ wj tools install cli -items rg,git cài thẳng từng công cụ (hoặc -items
 wj tools install wm                cài quản lý cửa sổ (không bắt buộc; Alt+Enter thường, Alt+Shift+Enter Admin)
 wj tools install wsl               cài WSL2 + Ubuntu (Windows)
 wj net                             chẩn đoán & tối ưu độ ổn định mạng Windows
-wj update                          cập nhật wj
+wj update                          cập nhật wj và wj-setup (thiếu wj-setup thì cài luôn)
 ```
 
 Trên Windows, `wj tools install cli` dùng **Windows PowerShell 5.1** có sẵn (không cài PowerShell 7) hoặc **CMD + Clink**, tùy theo shell mặc định bạn chọn.

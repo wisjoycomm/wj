@@ -27,7 +27,7 @@ Mo **CMD**, dan mot lenh nay:
 powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; & ([scriptblock]::Create((irm 'https://github.com/wisjoycomm/wj/releases/latest/download/install.ps1')))"
 ```
 
-Tool tu tai ban release, kiem tra SHA-256 va cai vao PATH. Cai xong KHONG tu mo: ai can thi go `wj` (muon mo ngay thi them `-RunSetup` vao cuoi lenh).
+Tool tu tai `wj` va `wj-setup` tu ban release, kiem tra SHA-256 va cai vao PATH. Cai xong KHONG tu mo: ai can thi go `wj` (muon mo ngay thi them `-RunSetup` vao cuoi lenh).
 Khong can tu tai ZIP hay giai nen. Lan sau mo CMD moi va go `wj`.
 Neu CMD/Windows Terminal dang mo tu truoc, dong han va mo lai de nhan PATH moi.
 
@@ -78,7 +78,7 @@ wj version
 ```
 
 `apps install` bo qua app da phat hien tren may. `apps update` moi yeu cau cap nhat.
-`update` chi cap nhat tool wj, sau do mo lai tool.
+`update` cap nhat tool wj va cai/cap nhat `wj-setup` canh no, sau do mo lai tool.
 
 | ID | Windows | macOS / Linux |
 | --- | --- | --- |

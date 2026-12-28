@@ -228,6 +228,13 @@ func selfAsset(platform, arch string) string {
 	return name
 }
 
+func setupAsset(platform, arch string) string {
+	if platform == "windows" && arch == "amd64" {
+		return "wj-setup-windows-amd64.exe"
+	}
+	return strings.Replace(selfAsset(platform, arch), "wj-", "wj-setup-", 1)
+}
+
 func replaceExecutable(source, dest string) error {
 	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
 		return err
@@ -293,12 +300,8 @@ func updateSelf(args []string, out io.Writer) error {
 		return errors.New("usage: wj update [-dry-run]")
 	}
 	if len(args) == 1 {
-		fmt.Fprintln(out, "Would fetch the latest wisjoycomm/wj release, verify SHA-256 and replace this executable.")
+		fmt.Fprintln(out, "Would fetch the latest wisjoycomm/wj release, verify SHA-256, replace this executable and install or update wj-setup beside it.")
 		return nil
-	}
-	path, release, err := releaseDownload("wisjoycomm/wj", selfAsset(runtime.GOOS, runtime.GOARCH), out)
-	if err != nil {
-		return err
 	}
 	dest, err := os.Executable()
 	if err != nil {
@@ -308,15 +311,33 @@ func updateSelf(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	release, err := updateProgram(selfAsset(runtime.GOOS, runtime.GOARCH), dest, out)
+	if err != nil {
+		return err
+	}
+	setup := setupAsset(runtime.GOOS, runtime.GOARCH)
+	if _, err = selectReleaseAsset(release, setup); err != nil {
+		fmt.Fprintln(out, "wj-setup not installed:", err)
+		return nil
+	}
+	_, err = updateProgram(setup, filepath.Join(filepath.Dir(dest), "wj-setup"+filepath.Ext(setup)), out)
+	return err
+}
+
+func updateProgram(asset, dest string, out io.Writer) (releaseInfo, error) {
+	path, release, err := releaseDownload("wisjoycomm/wj", asset, out)
+	if err != nil {
+		return release, err
+	}
 	a, _ := hashFile(path)
 	b, _ := hashFile(dest)
 	if a == b {
-		fmt.Fprintln(out, "Already up to date:", release.Tag)
-		return nil
+		fmt.Fprintln(out, "Already up to date:", filepath.Base(dest), release.Tag)
+		return release, nil
 	}
 	if err = replaceExecutable(path, dest); err != nil {
-		return err
+		return release, fmt.Errorf("replace %s: %w", dest, err)
 	}
-	fmt.Fprintln(out, "Updated to", release.Tag, "- restart wj to use the new version.")
-	return nil
+	fmt.Fprintln(out, "Updated", filepath.Base(dest), "to", release.Tag, "- restart it to use the new version.")
+	return release, nil
 }
