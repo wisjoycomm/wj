@@ -217,7 +217,7 @@ không phải 24 giờ gần nhất. Vì vậy số trên overlay khớp với `
 
 Dưới dòng tổng là biểu đồ cột giống `wj usage`, thu nhỏ, không có nhãn, 7 cột:
 7 ngày gần nhất (kỳ hôm nay), 7 tuần (kỳ tuần) hoặc 7 tháng (kỳ tháng). Xem dài hơn thì dùng `wj usage`.
-Dòng tổng chỉ ghi thêm tổng 7 ngày (`7d`); tổng 30 ngày và toàn bộ nằm ở dạng mở rộng. Cột cuối bên phải là kỳ hiện
+Dòng tổng chỉ ghi thêm tổng 7 ngày (`7d`). Cột cuối bên phải là kỳ hiện
 tại, màu xanh lá (vàng hay đỏ khi gần hoặc vượt `-warn`). Dưới tên mỗi project có một thanh xanh dương: phần của
 project đó trong tổng của kỳ.
 
@@ -249,18 +249,10 @@ wj overlay -limit-5h off                    # ẩn một dòng
 `wj` không đọc được hạn mức thật của gói Claude hay gateway, nên con số là kỷ lục của bạn hoặc số bạn tự đặt. Tính cả
 token cache, như mọi số khác của overlay.
 
-Nền overlay nửa trong (mặc định 50%): thấy được cửa sổ phía sau. Chữ luôn đặc hoàn toàn, và nền ngay quanh chữ tự đậm
-hơn để chữ vẫn đọc rõ trên nền sáng. Có viền mỏng. Dòng tổng có chữ đậm, và phần mở rộng có dòng kẻ dưới tiêu đề;
-các model thụt vào dưới project.
+Nền overlay nửa trong (mặc định 50%), và cả cửa sổ mờ thêm còn 60% nên thấy được phía sau. Nền ngay quanh chữ tự đậm
+hơn để chữ vẫn đọc rõ trên nền sáng. Có viền mỏng.
 
-Đổi độ đục nền: chuột phải → Độ trong suốt, hoặc `wj overlay -opacity 35` (20 đến 100; overlay đang mở đổi ngay,
-và số này được nhớ cho lần sau).
-
-Bấm đúp vào overlay (hoặc chuột phải, chọn Mở rộng) để xem báo cáo: app, lần dùng gần nhất,
-model, token vào, ra, cache và số tiền quy đổi của từng project, thêm cả project đã đóng trong
-kỳ đang xem và tổng cả máy. Project dùng nhiều model có thêm một dòng cho mỗi model; nếu có
-quá nhiều dòng thì project đó chỉ ghi `3 model`, xem đủ bằng `wj usage -by project-model`.
-Bấm đúp lần nữa để thu gọn. Mỗi lần mở overlay đều bắt đầu ở dạng thu gọn.
+Đổi độ đục nền: `wj overlay -opacity 35` (20 đến 100; overlay đang mở đổi ngay, và số này được nhớ cho lần sau).
 
 ## Cảnh báo
 
@@ -270,25 +262,20 @@ wj overlay -warn 5M
 
 Dòng tổng hiện `16.5M/5M`, chuyển vàng từ 80% ngưỡng và đỏ khi vượt. Dưới dòng tổng có thanh
 đo: xanh lá khi dưới 80%, vàng từ 80%, đỏ khi vượt ngưỡng. Thanh này chỉ hiện khi có `-warn`.
-Ngưỡng do mình tự đặt, tính trên tổng cả máy trong kỳ đang xem (`-period`, hoặc đổi trong menu
-chuột phải). Mặc định không cảnh báo.
+Ngưỡng do mình tự đặt, tính trên tổng cả máy trong kỳ đang xem (`-period`, hoặc đổi trong 
+Mặc định không cảnh báo.
 
 Đây không phải limit thật của nhà cung cấp. Số token không cho biết còn lại bao nhiêu: gói Claude
 xem bằng `/usage`, còn gateway xem trên trang của gateway.
 
-## Menu chuột phải
+## Chỉ để xem, trừ một góc
 
-Chuột phải vào overlay mở menu:
+Chuột bấm xuyên qua overlay xuống cửa sổ bên dưới, trừ góc trên trái (có ô vuông nhỏ): ở đó kéo để đổi chỗ, bấm đúp
+để mở rộng xem từng project, chuột phải mở menu (kỳ, độ trong suốt, cỡ chữ, đóng). Cả cửa sổ,
+gồm chữ, mờ còn 60%.
 
-- **Mở rộng / Thu gọn (bấm đúp)**: như bấm đúp.
-- **Kỳ (như wj usage)**: hôm nay, tuần này, tháng này. Đổi kỳ đang xem, không cần mở lại.
-- **Độ trong suốt**: đặt độ đục của nền 20%, 35%, 50%, 65%, 80%, 100% (mặc định 50%; 100% là nền đặc, không thấy phần
-  bên dưới). Ai đang để 92%, mặc định cũ, được chuyển sang 50%.
-- **Cỡ chữ**: 85%, 100%, 125%, 150% (mặc định 100%).
-- **Đóng overlay**.
-
-Kéo để đổi chỗ. Vị trí, kỳ, độ trong suốt và cỡ chữ được lưu trong `overlay.json`
-cho lần mở sau. Overlay tự đổi cỡ theo DPI của màn hình đang đứng và luôn nằm trong vùng làm việc
+Vị trí, kỳ, độ đục nền và cỡ chữ đã lưu trong `overlay.json` vẫn được dùng. Overlay tự đổi cỡ theo DPI của màn hình
+đang đứng và luôn nằm trong vùng làm việc
 của màn hình (không bị kéo ra khỏi màn hình). Hiện chỉ có trên Windows; macOS và Linux dùng
 `wj usage` trong một cửa sổ terminal nhỏ.
 
