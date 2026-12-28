@@ -187,7 +187,7 @@ ghi gì vào file phiên. Mạng chỉ dùng để lấy bảng giá model mới
 một project.
 
   wj overlay              cửa sổ nhỏ luôn nổi: mọi project đang mở/đang chạy và tổng cả máy;
-                          project mới tự hiện; chỉ để xem, chuột bấm xuyên qua xuống cửa sổ dưới.
+                          project mới tự hiện; chuột bấm xuyên qua, trừ góc trên trái: kéo, bấm đúp, chuột phải.
                           Cài đặt được nhớ trong overlay.json
   wj overlay -period week   mở với kỳ tuần này (today, week, month; mặc định today)
   wj overlay -opacity 35    độ đục nền 20-100% (mặc định 50), đổi ngay nếu overlay đang mở, được nhớ

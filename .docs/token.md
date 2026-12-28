@@ -268,10 +268,11 @@ Mặc định không cảnh báo.
 Đây không phải limit thật của nhà cung cấp. Số token không cho biết còn lại bao nhiêu: gói Claude
 xem bằng `/usage`, còn gateway xem trên trang của gateway.
 
-## Chỉ để xem
+## Chỉ để xem, trừ một góc
 
-Chuột bấm xuyên qua overlay xuống cửa sổ bên dưới: không kéo, không bấm đúp, không có menu chuột phải. Cả cửa sổ,
-gồm chữ, mờ còn 60%. Đổi kỳ: `wj overlay stop` rồi `wj overlay -period week`. Đóng: `wj overlay stop`.
+Chuột bấm xuyên qua overlay xuống cửa sổ bên dưới, trừ góc trên trái (có ô vuông nhỏ): ở đó kéo để đổi chỗ, bấm đúp
+để mở rộng xem từng project, chuột phải mở menu (kỳ, độ trong suốt, cỡ chữ, đóng). Cả cửa sổ,
+gồm chữ, mờ còn 60%.
 
 Vị trí, kỳ, độ đục nền và cỡ chữ đã lưu trong `overlay.json` vẫn được dùng. Overlay tự đổi cỡ theo DPI của màn hình
 đang đứng và luôn nằm trong vùng làm việc
@@ -290,7 +291,7 @@ Token tăng vọt bất thường: xem [Giảm context](context.md).
 
 ## Quy đổi tiền
 
-Có trong `wj usage`, không có ở overlay.
+Có trong `wj usage` và overlay mở rộng, không có ở overlay thu gọn.
 
 Đây là phép quy đổi, không phải số tiền thật phải trả: gói Pro/Max là phí cố định, còn gateway
 có giá riêng. Dùng để so sánh project và model với nhau.

@@ -52,6 +52,8 @@ const (
 	ulwAlpha        = 2
 	acSrcAlpha      = 1
 	windowAlpha     = 153
+	wmTimer         = 0x0113
+	gripSize        = 16 //
 	swShowNoActive  = 4
 	swpNoActivate   = 0x0010
 	swpNoZOrder     = 0x0004
@@ -112,6 +114,9 @@ var (
 	loadCursor          = user32.NewProc("LoadCursorW")
 	getSystemMetrics    = user32.NewProc("GetSystemMetrics")
 	getCursorPos        = user32.NewProc("GetCursorPos")
+	setTimer            = user32.NewProc("SetTimer")
+	getWindowLong       = user32.NewProc("GetWindowLongW")
+	setWindowLong       = user32.NewProc("SetWindowLongW")
 	monitorFromRect     = user32.NewProc("MonitorFromRect")
 	getMonitorInfo      = user32.NewProc("GetMonitorInfoW")
 	createPopupMenu     = user32.NewProc("CreatePopupMenu")
@@ -382,7 +387,7 @@ func runOverlay(args []string, out io.Writer, home string) error {
 		return err
 	}
 	_ = cmd.Process.Release()
-	fmt.Fprintln(out, "Đã mở overlay token. Chuột bấm xuyên qua overlay; đóng: wj overlay stop")
+	fmt.Fprintln(out, "Đã mở overlay token. Chuột bấm xuyên qua overlay; kéo ở góc trên trái; đóng: wj overlay stop")
 	return nil
 }
 
@@ -426,6 +431,7 @@ func overlayLoop(window string, sinceSet bool, home string) error {
 		postMessage.Call(hwnd, wmSetOpacity, uintptr(overlayOpacityFlag), 0) // applies and saves it
 	}
 
+	setTimer.Call(hwnd, 1, 100, 0)
 	go overlayFeed(home, hwnd)
 
 	var msg winMsg
@@ -565,6 +571,27 @@ func overlayDetailLine(row overlayDetailEntry, now time.Time) overlayLine {
 	return line
 }
 
+func overlayOpenGrip(hwnd uintptr) {
+	if overlay.moving {
+		return
+	}
+	var at winPoint
+	var rect winRect
+	getCursorPos.Call(uintptr(unsafe.Pointer(&at)))
+	getWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rect)))
+	size := overlay.px(gripSize)
+	onGrip := at.X >= rect.Left && at.X < rect.Left+size && at.Y >= rect.Top && at.Y < rect.Top+size
+	const exStyle = ^uintptr(19)
+	style, _, _ := getWindowLong.Call(hwnd, exStyle)
+	wanted := style | wsExTransparent
+	if onGrip {
+		wanted = style &^ wsExTransparent
+	}
+	if wanted != style {
+		setWindowLong.Call(hwnd, exStyle, wanted)
+	}
+}
+
 func overlayToggle(hwnd uintptr) {
 	overlay.mu.Lock()
 	overlay.expanded = !overlay.expanded
@@ -574,6 +601,9 @@ func overlayToggle(hwnd uintptr) {
 
 func overlayProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 	switch message {
+	case wmTimer:
+		overlayOpenGrip(hwnd)
+		return 0
 	case wmLButtonDown:
 		// Windows' own drag. A hit test of HTCAPTION would be simpler, but it loses double clicks.
 		defWindowProc.Call(hwnd, wmSysCommand, scDragMove, 0)
@@ -895,6 +925,8 @@ func overlayRender(hwnd uintptr) {
 			fillRect(colour, width, height, x, rowBottom-int(l.shareHeight), x+barFill(line.Total, f.used, barWidth), rowBottom, sharePixel)
 		}
 	}
+	gripFrom, gripTo := int(overlay.px(2)), int(overlay.px(7))
+	composeRule(colour, width, height, gripFrom, gripTo, gripFrom, gripTo-gripFrom, pastColumnPixel)
 	if f.expanded {
 		// a rule under the column names
 		composeRule(colour, width, height, pad, width-pad, int(l.pad+l.headerHeight+l.rowHeight)-thin-1, thin, borderPixel)
