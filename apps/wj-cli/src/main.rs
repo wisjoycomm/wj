@@ -146,7 +146,6 @@ fn main() -> ExitCode {
     let mut pending = 0;
     for s in &list {
         let ok = s.done(&dir);
-        println!("{} {}", if ok { "ok  " } else { "todo" }, s.label());
         if !ok {
             pending += 1;
             if apply && let Err(e) = Step::apply(s, &dir) {
@@ -154,10 +153,21 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
+        let state = match (ok, apply) {
+            (true, _) => "ok  ",
+            (false, true) => "done",
+            (false, false) => "todo",
+        };
+        println!("{state} {}", s.label());
+    }
+    match (pending, apply) {
+        (0, _) => println!("\nĐã đủ, tool không còn gì để làm."),
+        (n, true) => println!("\nXong: tool vừa làm {n} việc."),
+        (n, false) => println!("\nCòn {n} việc, chưa đổi gì. Thêm --apply để tool tự làm."),
     }
     let left = if apply { old_calls(&dir) } else { vec![] };
     if !left.is_empty() {
-        println!("\nstill calls a wj command that no longer exists, fix by hand:");
+        println!("\nCác dòng này còn gọi lệnh wj đã bỏ, cần sửa tay:");
         left.iter().for_each(|line| println!("  {line}"));
     }
     if pending > 0 && !apply {
