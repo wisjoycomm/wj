@@ -2,6 +2,11 @@
 
 What changed for your projects and for you, newest first, a few lines per version.
 
+## 0.3.1
+- `/orca-orchestrator` no longer investigates a goal itself while planning (running the editor, comparing screenshots, reading code for
+  causes): that becomes the first task, for a worker. Run `wj-setup <folder> --orca --apply` once in a project to get the new text.
+- `wj-setup --apply` marks each step it did as `done` and says at the end whether anything is left.
+
 ## 0.3.0
 - **Removed from `wj`:** `init`, `doctor`, `plan`, `verify`, `digest`, `map` and `guard`. Run the new setup once in each project made
   with 0.2.26 or older: until then its workers can't run `wj verify`, and its `wj guard` hook lets every read through without a message.
