@@ -94,6 +94,11 @@ func TestInstallerPlans(t *testing.T) {
 	if selfAsset("windows", "arm64") != "wj-windows-arm64.exe" {
 		t.Fatal("wrong Windows ARM asset")
 	}
+	for platform, want := range map[string]string{"windows": "wj-setup-windows-amd64.exe", "linux": "wj-setup-linux-amd64"} {
+		if got := setupAsset(platform, "amd64"); got != want {
+			t.Fatalf("wj-setup on %s: got %s, the release workflow publishes %s", platform, got, want)
+		}
+	}
 }
 
 func TestCachedDownloadIntegrityAndReuse(t *testing.T) {

@@ -30,24 +30,34 @@ mkdir -p "$dir"
 download=$(mktemp "$dir/.wj.XXXXXX")
 checksums=$(mktemp "$dir/.wj-checksums.XXXXXX")
 trap 'rm -f "$download" "$checksums"' EXIT HUP INT TERM
-curl -fsSL "$base/$file" -o "$download"
 curl -fsSL "$base/checksums.txt" -o "$checksums"
-expected=$(awk -v name="$file" '$2 == name {print $1}' "$checksums")
-if command -v sha256sum >/dev/null 2>&1; then
-    actual=$(sha256sum "$download" | awk '{print $1}')
-elif command -v shasum >/dev/null 2>&1; then
-    actual=$(shasum -a 256 "$download" | awk '{print $1}')
+published_hash() { awk -v name="$1" '$2 == name {print $1}' "$checksums"; }
+install_program() {
+    curl -fsSL "$base/$1" -o "$download"
+    expected=$(published_hash "$1")
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual=$(sha256sum "$download" | awk '{print $1}')
+    elif command -v shasum >/dev/null 2>&1; then
+        actual=$(shasum -a 256 "$download" | awk '{print $1}')
+    else
+        echo "Install sha256sum or shasum to verify the download." >&2
+        exit 1
+    fi
+    if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+        echo "SHA-256 missing or mismatched; existing installation was not replaced." >&2
+        exit 1
+    fi
+    chmod 755 "$download"
+    mv -f "$download" "$dir/$2"
+    echo "Installed $version: $dir/$2 (SHA-256 verified)"
+}
+install_program "$file" wj
+setup_file="wj-setup-${file#wj-}"
+if [ -n "$(published_hash "$setup_file")" ]; then
+    install_program "$setup_file" wj-setup
 else
-    echo "Install sha256sum or shasum to verify the download." >&2
-    exit 1
+    echo "Release $version has no wj-setup for $os $arch; only wj was installed."
 fi
-if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
-    echo "SHA-256 missing or mismatched; existing installation was not replaced." >&2
-    exit 1
-fi
-chmod 755 "$download"
-mv -f "$download" "$dir/wj"
-echo "Installed $version: $dir/wj (SHA-256 verified)"
 case ":$PATH:" in
     *":$dir:"*) ;;
     *) echo "Add to your shell profile: export PATH=\"\$HOME/.local/bin:\$PATH\"" ;;
