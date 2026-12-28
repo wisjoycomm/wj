@@ -9,7 +9,8 @@ Releases wj VERSION from the current branch (on main it first makes branch relea
   2. -p: refreshes prices.json (.tools/release-new-wj-version/refresh-model-prices-from-openrouter.sh) and commits it if it changed
   3. cargo xtask ci (log in .tmp/release/)
   4. writes VERSION, commits "chore: release VERSION"
-  5. pushes the branch, opens a PR into main with the CHANGELOG entry, waits until CI passes on it, merges it
+  5. pushes the branch, opens a PR into main with the CHANGELOG entry, waits (at most 1 hour) until CI passes on it, merges it;
+     macOS jobs are not waited for: GitHub often has no machine for them
   6. updates local main, tags vVERSION, pushes the tag: GitHub Actions "Release" builds and publishes
   7. waits for that run and prints the release URL and asset count
 Prints one line per step; on failure the last line says what failed. Exit 0 = released.
@@ -73,13 +74,20 @@ if [ "$(gh pr view "$branch" --json state -q .state 2>/dev/null || true)" != OPE
 fi
 
 step "wait for CI on the PR"
-for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-  gh pr checks "$branch" --json name -q '.[].name' 2>/dev/null | grep -q . && break
-  sleep 5
+head=$(git rev-parse HEAD)
+results=""
+for _ in $(seq 120); do
+  sleep 30
+  [ "$(gh pr view "$branch" --json headRefOid -q .headRefOid)" = "$head" ] || continue
+  results=$(gh pr checks "$branch" --json bucket,name,link -q '.[] | select(.name | contains("macos") | not) | "\(.bucket) \(.name) \(.link)"') || true
+  [ -n "$results" ] && ! echo "$results" | grep -q '^pending ' && break
 done
-gh pr checks "$branch" --watch --fail-fast >"$log/checks.log" 2>&1 \
-  || fail "CI on the PR did not pass, nothing merged or tagged: see $log/checks.log"
-gh pr merge "$branch" --merge --subject "Merge pull request: release $ver" >>"$log/pr.log" 2>&1 \
+echo "$results" >"$log/checks.log"
+[ -n "$results" ] || fail "can't read the CI results of the PR, nothing merged or tagged"
+bad=$(echo "$results" | grep -Ev '^(pass|skipping) ' || true)
+[ -z "$bad" ] || fail "CI on the PR did not pass, nothing merged or tagged:
+$bad"
+gh pr merge "$branch" --merge --match-head-commit "$head" --subject "Merge pull request: release $ver" >>"$log/pr.log" 2>&1 \
   || fail "gh pr merge, see $log/pr.log"
 tail -n 1 "$log/pr.log"
 
