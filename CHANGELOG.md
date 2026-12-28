@@ -2,6 +2,11 @@
 
 What changed for your projects and for you, newest first, a few lines per version.
 
+## 0.3.3
+- `wj overlay` is view only: clicks pass through to the window below, except on the small square in its top-left corner (drag,
+  double-click to expand, right-click for the menu). The whole overlay is fainter, at 60% of before.
+- Setup also moves `docs/PLAN.md` into `.docs/` with the other project docs.
+
 ## 0.3.2
 - Project docs (`overview.md`, `architecture.md`, `specs/`, `design/`, `tasks/`, `later/`, `reviews/`, `tests/`) are now in `.docs/`. Setup moves them
   from `docs/` in a project it set up before; commit the move yourself. Tools that read `docs/` will no longer find them.
