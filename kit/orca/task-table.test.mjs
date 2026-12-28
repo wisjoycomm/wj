@@ -23,6 +23,7 @@ function project(t) {
     go: (...args) => run(root, args),
     read: (name) => fs.readFileSync(file(name), "utf8"),
     exists: (name) => fs.existsSync(file(name)),
+    remove: (name) => fs.rmSync(file(name)),
     write: (name, text) => {
       fs.mkdirSync(path.dirname(file(name)), { recursive: true });
       fs.writeFileSync(file(name), text);
@@ -108,17 +109,46 @@ test("a table with a line that is not a row is reported and never rewritten", (t
   assert.equal(p.read("PLAN.md"), broken);
 });
 
-test("save commits the plan files and leaves other work alone", (t) => {
+test("save puts a task's files and its plan change in one commit and leaves other work alone", (t) => {
+  const p = project(t);
+  p.write("old.txt", "1\n");
+  p.write("staged-delete.txt", "1\n");
+  p.git("add", "old.txt", "staged-delete.txt");
+  p.git("commit", "-q", "-m", "second");
+  p.go("add", "Fix", "--sp", "1");
+  p.write("game.txt", "2\n");
+  p.git("add", "game.txt");
+  p.write("src/new.txt", "1\n");
+  p.write("src/other.txt", "1\n");
+  p.remove("old.txt");
+  p.git("rm", "-q", "staged-delete.txt");
+  p.go("done", "SON-01", "--checked", "played it");
+  p.go("save", "SON-01: fix", "./src/new.txt", "old.txt", "staged-delete.txt");
+  assert.equal(p.git("show", "--name-only", "--no-renames", "--format=", "HEAD"), "PLAN-ARCHIVE.md\nPLAN.md\nold.txt\nsrc/new.txt\nstaged-delete.txt");
+  assert.equal(p.git("status", "--porcelain", "-uall"), "M  game.txt\n?? src/other.txt");
+});
+
+test("save refuses a commit with only the plan, except for changing computers", (t) => {
   const p = project(t);
   p.go("add", "Fix", "--sp", "1");
   halfDone(p, "SON-01");
-  p.write("game.txt", "2\n");
-  p.git("add", "game.txt");
-  p.go("save", "plan: SON-01 partial");
+  const before = p.git("rev-parse", "HEAD");
+  assert.throws(() => p.go("save", "plan: SON-01 partial"), /commit of a task/);
+  assert.throws(() => p.go("save", "plan: SON-01 partial", "PLAN.md", ".docs/tasks/SON-01.md"), /commit of a task/);
+  assert.equal(p.git("rev-parse", "HEAD"), before);
+  p.go("save", "plan: move to another computer", "--plan-only");
   assert.equal(p.git("show", "--name-only", "--format=", "HEAD"), ".docs/tasks/SON-01.md\nPLAN.md");
-  p.go("drop", "SON-01", "--notes", "changed our mind");
-  p.go("save", "plan: SON-01 dropped");
-  assert.equal(p.git("status", "--porcelain"), "M  game.txt");
+});
+
+test("save refuses a folder, a wildcard or a file without changes", (t) => {
+  const p = project(t);
+  p.go("add", "Fix", "--sp", "1");
+  p.write("src/new.txt", "1\n");
+  const before = p.git("rev-parse", "HEAD");
+  for (const name of ["src", ".", "*", "game.txt", "src/typo.txt"]) {
+    assert.throws(() => p.go("save", "SON-01: fix", "src/new.txt", name), /not a changed file/);
+  }
+  assert.equal(p.git("rev-parse", "HEAD"), before);
 });
 
 test("a computer without its own letters is told what is taken", (t) => {

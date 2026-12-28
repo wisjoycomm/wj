@@ -111,7 +111,7 @@ Then work in this order:
 
 | File | What it is |
 |---|---|
-| `PLAN.md`, `PLAN-ARCHIVE.md` | At most 20 tasks being done or next, and the finished ones |
+| `PLAN.md`, `PLAN-ARCHIVE.md` | At most 20 tasks being done or next, and the finished ones. Their changes go in the commit of the task, not in one of their own |
 | `.docs/tasks/<ID>.md` | Where a half-done task stopped and what comes next |
 | `.tools/task-table/task-table.mjs` | The tool that changes the table (needs Node.js; `-h` lists its commands) |
 | `.claude/models.md` | Which agent does which kind of task. Edit it |

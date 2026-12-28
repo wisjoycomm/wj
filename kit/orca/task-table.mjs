@@ -13,10 +13,14 @@ const HELP = `Keeps the task table in PLAN.md, so nobody edits it by hand.
   add "<task>" --sp 1|2|3|5     a new TODO row; prints its ID
       --pri P1  --agent claude:sonnet  --depends SON-01  --scope "\`src/a.ts\`"  --verify "\`npm test\`"  --notes ""
   set <ID> [--status DOING] [--session <dispatch id of its worker>] [the options of add]
-  done <ID> --commit <hash> --checked "<what was run or tried, and seen>"
+  done <ID> --checked "<what was run or tried, and seen>"
                                 moves the row to PLAN-ARCHIVE.md and deletes .docs/tasks/<ID>.md
+      --commit <hash>           only when its work was committed before
   drop <ID> --notes "<why>"     the same for a task that will not be done
-  save "<message>"              commits PLAN.md, PLAN-ARCHIVE.md and .docs/tasks, nothing else
+  save "<ID>: <what changed>" <file>...
+                                one commit with these files of the task and the changes in PLAN.md,
+                                PLAN-ARCHIVE.md and .docs/tasks, nothing else
+  save "<message>" --plan-only  the plan without a task, only for changing computers
 
 Status: TODO, DOING, PARTIAL, BLOCKED. A finished task has no row here.
 Limits: 20 rows; 3 half-done (PARTIAL or BLOCKED), then no TODO task may start.
@@ -178,9 +182,10 @@ function archive(root, id, status, notes, commit) {
 }
 
 function done(root, id, options) {
-  if (!options.checked?.trim() || !options.commit?.trim()) {
-    fail('done needs --commit and --checked "<what was run or tried, and seen>". Not checked means PARTIAL, not done');
+  if (!options.checked?.trim()) {
+    fail('done needs --checked "<what was run or tried, and seen>". Not checked means PARTIAL, not done');
   }
+  if (options.commit === undefined) return archive(root, id, "DONE", options.checked, "-");
   let commit;
   try {
     commit = git(root, "rev-parse", "--short", "--verify", "--end-of-options", `${options.commit}^{commit}`);
@@ -195,13 +200,26 @@ function drop(root, id, options) {
   return archive(root, id, "DROPPED", options.notes, "-");
 }
 
-function save(root, message) {
+function changedFiles(root, paths) {
+  const status = git(root, "--literal-pathspecs", "status", "--porcelain", "-z", "-uall", "--no-renames", "--", ...paths);
+  return status.split("\0").filter(Boolean).map((entry) => entry.slice(3));
+}
+
+function save(root, message, options, named) {
   if (!message) fail('save needs "<message>"');
-  const status = git(root, "status", "--porcelain", "-z", "-uall", "--no-renames", "--", PLAN, ARCHIVE, TASKS);
-  const files = status.split("\0").filter(Boolean).map((entry) => entry.slice(3));
+  const planFiles = changedFiles(root, [PLAN, ARCHIVE, OLD_PLAN, TASKS]);
+  const taskFiles = named.map((file) => path.posix.normalize(file.replaceAll("\\", "/"))).filter((file) => !planFiles.includes(file));
+  if (!taskFiles.length && !options["plan-only"]) {
+    fail("Nothing was committed: a plan change goes in the commit of a task, so name the files that task changed. No files: leave it for the next task's commit");
+  }
+  const changed = taskFiles.length ? changedFiles(root, taskFiles) : [];
+  const wrong = taskFiles.filter((file) => !changed.includes(file));
+  if (wrong.length) fail(`Nothing was committed: not a changed file: ${wrong.join(", ")}. Name each file by its path from the project root, no folders`);
+  const files = [...new Set([...taskFiles, ...planFiles])];
   if (!files.length) return "Nothing to commit";
-  git(root, "add", "-A", "--", ...files);
-  git(root, "commit", "-q", "-m", message, "--", ...files);
+  const present = files.filter((file) => fs.existsSync(path.join(root, file)));
+  if (present.length) git(root, "--literal-pathspecs", "add", "--", ...present);
+  git(root, "--literal-pathspecs", "commit", "-q", "-m", message, "--", ...files);
   return `Committed ${files.join(", ")}`;
 }
 
@@ -234,12 +252,12 @@ function check(root) {
 
 export function run(root, argv) {
   const options = Object.fromEntries(OPTIONS.map((name) => [name, { type: "string" }]));
-  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { ...options, help: { type: "boolean", short: "h" } } });
-  const [command, subject] = positionals;
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { ...options, "plan-only": { type: "boolean" }, help: { type: "boolean", short: "h" } } });
+  const [command, subject, ...files] = positionals;
   if (values.help || !command) return HELP;
   const commands = { list, check, add, set, done, drop, save };
   if (!Object.hasOwn(commands, command)) fail(`Unknown command ${command}. See -h`);
-  return commands[command](root, subject, values);
+  return commands[command](root, subject, values, files);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

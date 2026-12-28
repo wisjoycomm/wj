@@ -9,6 +9,6 @@ How much process a task gets, by story points (SP):
 
 - One feature at a time. Finish before you start: at most 3 tasks half-done at once.
 - Say what you tried and saw. What you didn't check is "not checked", never "works" and never done.
-- `PLAN.md` is a short table of the tasks being done or next. Only the orchestrator changes it, with `node .tools/task-table/task-table.mjs` (`-h`; `list` shows it). `.docs/tasks/<ID>.md` holds the details of a task and where a half-done one stopped. `.docs/later/` holds what is put off. Finished tasks go to `PLAN-ARCHIVE.md`: search it for an ID, never read it whole.
+- `PLAN.md` is a short table of the tasks being done or next. Only the orchestrator changes it, with `node .tools/task-table/task-table.mjs` (`-h`; `list` shows it). Its changes go in the commit of the task, never in a commit of their own. `.docs/tasks/<ID>.md` holds the details of a task and where a half-done one stopped. `.docs/later/` holds what is put off. Finished tasks go to `PLAN-ARCHIVE.md`: search it for an ID, never read it whole.
 - Orca tabs, chats and `.tmp/` stay on one computer. What the next person or computer needs goes in these files, committed.
 - `/orca-orchestrator <goal>` plans, starts one Orca tab per task, reviews and records. Use it only when the user calls it.

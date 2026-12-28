@@ -31,7 +31,7 @@ Once per session: `orca status` must print `runtimeReachable: true` (else ask th
 the user what it said.
 
 A table from before this tool that breaks the limits (`check` says so): ask the user, then `git mv PLAN.md .docs/later/old-plan.md`,
-commit that, and `add` again only the tasks being done or next. IDs go on from the old ones.
+and `add` again only the tasks being done or next. IDs go on from the old ones.
 
 | Column | Values |
 |---|---|
@@ -56,8 +56,8 @@ commit that, and `add` again only the tasks being done or next. IDs go on from t
   `.tools/` first, and if nothing there does it, make its script the first row, with the others depending on it.
 
 ## 2. Start
-- At most 3 at once, and only tasks that share no files. Tasks that need the same one thing (an open Unity editor, a
-  dev server's port, a device, a database) run one after another.
+- At most 3 at once, and only tasks that share no files, also not with a task in review: that one is not committed yet.
+  Tasks that need the same one thing (an open Unity editor, a dev server's port, a device, a database) run one after another.
 - A `DOING` row with another computer's letters: don't start it, ask the user.
 - Write the brief with your file tool to `.tmp/orca/<ID>.md`, then start it:
 
@@ -84,12 +84,14 @@ Orca wakes you with the worker's message or with a `check` command to run: run e
 - `question`: answer with `orca orchestration reply` when the row, its task file or the spec answers it, else ask the user.
 - `escalation`, or a result without the handover line: `BLOCKED`, and tell the user.
 - **PASS** with an empty CHECKED: it is `PARTIAL`, not done. "The code looks right" is not a check.
-- **PASS, SP 1-2**: `done <ID> --commit <hash> --checked "<its CHECKED>"`.
+- **PASS, SP 1-2**: `done <ID> --checked "<its CHECKED>"`, then commit (below).
 - **PASS, SP 3-5**: one review first. Start a worker of the other kind (Codex built it: Claude reviews, and the other way
   round; only one kind installed: that one), titled `<ID> review`, with this brief: read `AGENTS.md`, the spec lines and
-  `git show <hash>`; change nothing; report each real defect as `file:line`, what goes wrong and how to fix it, or `none`.
+  `git diff HEAD -- <its FILES>`, and the new files whole (they are not in the diff); change nothing; report each real
+  defect as `file:line`, what goes wrong and how to fix it, or `none`.
   - Defects: send them to the builder once (`orca orchestration send --to dispatch:<its Session> --subject '<ID> fix' --body-file <file>`),
     then record its answer. No second review: what is still wrong is `PARTIAL` and the user's to decide.
+  - No defects, or fixed: `done` and commit as for SP 1-2, with the files of all the builder's reports.
 - **PARTIAL** or **BLOCKED**: `.docs/tasks/<ID>.md` must be there; the worker writes it. If it couldn't, write it yourself
   from its last message. Suggest one next step.
 - Something only the user can judge (feel, looks): `PARTIAL`, Notes `waits for you: <what to try>`.
@@ -99,7 +101,16 @@ Orca wakes you with the worker's message or with a `check` command to run: run e
   checked. Its `status:` becomes `building` with its first task, `built` here, and `done` only when the user says so,
   unless `AGENTS.md` names another tool that writes it.
 
-After each result: `task-table.mjs save "plan: <ID> done"` (or `partial`, `blocked`).
+**Commit**: a task is one commit, its files and its change in the plan together, made after the row is changed:
+
+```
+node .tools/task-table/task-table.mjs save "<ID>: <its SUMMARY>" <each of its FILES>
+```
+
+- Never commit the plan alone. New or dropped rows, a `BLOCKED` task and any result without files wait for the next
+  task's commit.
+- `save` refuses a file: ask the worker for the right path. A commit hook refuses: send its error to the worker once,
+  then run the same `save` again.
 
 ## 4. The card in Orca
 After each start, result or question:
@@ -112,12 +123,13 @@ orca worktree set --worktree active --workspace-status <in-progress|in-review> -
 
 ## 5. Changing computers
 1. Ask each running worker to stop at a safe point and write its task file. Wait for their answers.
-2. Set those rows to `PARTIAL`, and `save "plan: move to another computer"`.
+2. Set those rows to `PARTIAL` and commit each one's finished files. If the plan still has changes then:
+   `save "plan: move to another computer" --plan-only`, the only time the plan is committed alone.
 3. `git status --short`: list what is still uncommitted and which task it belongs to. Say if the project doesn't build.
 4. Ask the user before `git push origin <branch>`.
 
 On the other computer: `git pull`, then `/orca-orchestrator status`. It continues a `PARTIAL` row from its task file.
 
 ## Rules
-- Only you change `PLAN.md`. Never push, release or approve a spec on your own.
+- Only you change `PLAN.md`, and only you commit. Never push, release or approve a spec on your own.
 - Keep replies short: the changed rows, what waits for the user, what happens next.
