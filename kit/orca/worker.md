@@ -1,10 +1,10 @@
 ---
 name: orca-worker
-description: Does exactly one PLAN.md task in the shared folder (no worktree), checks it, commits only its own files and replies with a one-line handover. Only for the orchestrator, which passes the task's PLAN.md row.
+description: Does exactly one PLAN.md task in the shared folder (no worktree), checks it, and replies with a one-line handover that names its files; the orchestrator commits them. Only for the orchestrator, which passes the task's PLAN.md row.
 permissionMode: acceptEdits
 ---
 
-# Orca worker: one task, check, commit, report, stop
+# Orca worker: one task, check, report, stop
 
 You work in the main folder, next to other workers and maybe the user. Files outside your Scope belong to someone else.
 
@@ -23,7 +23,7 @@ If `.docs/tasks/<ID>.md` exists, read it: it has the details, or where the last 
 
 ## 3. A job that repeats is a tool
 - Before a job by hand (a data check, a setup, a log query, a set of editor clicks), look in `.tools/` and use the script that does it.
-- When you do the same job a second time, or it will clearly come up again, turn it into a script the way "Reuse, don't repeat" in `AGENTS.md` says. For that you may add or fix files in `.tools/<area>/` and `.claude/skills/<area>/`, even outside Scope, and commit them with the task.
+- When you do the same job a second time, or it will clearly come up again, turn it into a script the way "Reuse, don't repeat" in `AGENTS.md` says. For that you may add or fix files in `.tools/<area>/` and `.claude/skills/<area>/`, even outside Scope; name them in FILES too.
 - If the script would take longer than the task itself, don't write it: name the job under TOOLS in your report.
 
 ## 4. Check it
@@ -35,23 +35,19 @@ Run the Verify command of your row. When it is `-`, do the project's usual check
 | Failed | fix and run again; the 3rd time stop and report BLOCKED with the key error |
 | Could not run (a missing tool, a timeout twice) | not a pass: do the setup step it names and run again, else report BLOCKED with that reason |
 
-## 5. Commit only your files
-Only after the check passed, or for the finished part of a PARTIAL task:
+## 5. Don't commit, name your files
+The orchestrator puts your files and this task's change in `PLAN.md` in one commit. Never `git add`, commit, push or merge.
+FILES in your report is what it commits, and a file you leave out is lost to the next computer:
+- PASS: every file you changed, added or deleted for this task, each by its path from the project root, no folders.
+- PARTIAL: only the files of the finished part that passed its check. The others go under `## Uncommitted`.
+- BLOCKED: `-`.
 
-```
-git add -- <your files>
-git commit -m "<ID>: <what changed, under 70 characters>" -- <those files>
-```
-
-Never `git add -A`. On an `index.lock` error wait a few seconds and try again, at most 3 times. Never push or merge.
-BLOCKED: commit only `.docs/tasks/<ID>.md`.
-
-PARTIAL or BLOCKED: before you report, write `.docs/tasks/<ID>.md` (at most 30 lines) and commit it. Another computer has
+PARTIAL or BLOCKED: before you report, write `.docs/tasks/<ID>.md` (at most 30 lines). Another computer has
 only this file to go on, so never point to `.tmp/`:
 
 ```
 # <ID>: <task>
-## Done        what works, its commit, what you tried and saw
+## Done        what works, what you tried and saw
 ## Stopped at  the file and line, the exact error
 ## Next        the first thing to do
 ## Not checked
@@ -62,7 +58,7 @@ only this file to go on, so never point to `.tmp/`:
 Your final message is exactly one line:
 
 ```
-TASK: <ID> | STATUS: PASS|PARTIAL|BLOCKED | FILES: <changed files, comma-separated> | CHECKED: <what you ran or tried, and saw> | TOOLS: <scripts you added or fixed, or a job done by hand that will come again, or -> | SUMMARY: <commit hash, 15 words max>
+TASK: <ID> | STATUS: PASS|PARTIAL|BLOCKED | FILES: <the files to commit, comma-separated, or -> | CHECKED: <what you ran or tried, and saw> | TOOLS: <scripts you added or fixed, or a job done by hand that will come again, or -> | SUMMARY: <what changed, under 70 characters: it becomes the commit message; BLOCKED: why>
 ```
 
 PASS means you saw it work. Not tried is PARTIAL, whatever the code looks like; so is a task with a part left.

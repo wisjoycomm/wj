@@ -2,6 +2,11 @@
 
 What changed for your projects and for you, newest first, a few lines per version.
 
+## 0.3.6
+- With `--orca`, a task is one commit: its files and its change in `PLAN.md` together. There are no more commits with only the plan, except
+  when you change computers. Workers no longer commit; the orchestrator does, and a task that gets a review is committed after it.
+- Run setup again in a project to get this. Let the tasks that are running finish first: their workers still follow the old steps.
+
 ## 0.3.5
 - The installers and `wj update` also install `wj-setup` beside `wj`, with the same SHA-256 check. There is no `wj-setup` build for macOS
   and ARM64 yet: there they say so and install only `wj`.
