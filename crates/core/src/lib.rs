@@ -71,7 +71,8 @@ const OLD_KIT_FILES: [&str; 8] = [
     ".claude/wj-merged.json",
 ];
 const OLD_KIT_BACKUP: &str = ".tmp/wj-old-kit";
-const PROJECT_DOCS: [&str; 8] = [
+const PROJECT_DOCS: [&str; 9] = [
+    "PLAN.md",
     "overview.md",
     "architecture.md",
     "specs",
@@ -790,6 +791,7 @@ mod tests {
         let read = |rel: &str| fs::read_to_string(d.join(rel)).unwrap();
         let skill = ".claude/skills/orca-orchestrator/SKILL.md";
         put("docs/specs/a.md", "spec");
+        put("docs/PLAN.md", "plan");
         put("docs/mine.md", "mine");
         assert!(docs_to_move(&d).is_empty());
         put("AGENTS.md", &upsert_block("", "specs", "old"));
@@ -802,6 +804,7 @@ mod tests {
             s.apply(&d).unwrap();
         }
         assert_eq!(read(".docs/specs/a.md"), "spec");
+        assert_eq!(read(".docs/PLAN.md"), "plan");
         assert_eq!(read("docs/mine.md"), "mine");
         assert!(read(skill).contains("task-table.mjs"));
         assert_eq!(read(&format!("{OLD_KIT_BACKUP}/{skill}")), "older text");
