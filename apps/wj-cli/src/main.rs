@@ -103,7 +103,7 @@ fn main() -> ExitCode {
                 println!(
                     "wj-setup [DIR] [--stack go,rust] [--orca] [--apply]  (default: report only)\n\
                      --apply  do what is missing; creates DIR and its git repo when needed\n\
-                     --orca   add the orca-build skill: Orca workers build the approved specs\n\
+                     --orca   add orca-orchestrator: a short task table and one Orca tab per task\n\
                      stacks:  {}",
                     STACKS.map(|s| s.0).join(", ")
                 );

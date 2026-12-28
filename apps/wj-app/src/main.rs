@@ -419,7 +419,10 @@ impl App {
                     });
                     ui.end_row();
                     ui.label("Orca");
-                    ui.checkbox(&mut self.orca, "Thêm skill build bằng worker của Orca");
+                    ui.checkbox(
+                        &mut self.orca,
+                        "Thêm orca-orchestrator: bảng task ngắn, mỗi task một tab Orca",
+                    );
                     ui.end_row();
                 });
             },

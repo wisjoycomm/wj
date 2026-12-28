@@ -28,14 +28,37 @@ description: Turn an idea or an existing project into docs the user can check (o
 
 Read `.claude/skills/product-spec/SKILL.md` and follow it, using the user's message as `$ARGUMENTS`.
 ";
-const ORCA_SKILL: &str = include_str!("../../../kit/orca/SKILL.md");
+const ORCA_RULES: &str = include_str!("../../../kit/orca/rules.md");
 const ORCA_POINTER: &str = "---
-name: orca-build
-description: Build approved specs with Orca workers and have another agent review them. Use only when the user invokes orca-build.
+name: orca-orchestrator
+description: Coordinate the work on this project in Orca - keep the short task table in PLAN.md, start one worker tab per task, have it reviewed, record it and archive it. Use only when the user invokes orca-orchestrator.
 ---
 
-Read `.claude/skills/orca-build/SKILL.md` and follow it, using the user's message as `$ARGUMENTS`.
+Read `.claude/skills/orca-orchestrator/SKILL.md` and follow it, using the user's message as `$ARGUMENTS`.
 ";
+const ORCA_FILES: [(&str, &str); 5] = [
+    (
+        ".claude/skills/orca-orchestrator/SKILL.md",
+        include_str!("../../../kit/orca/orchestrator.md"),
+    ),
+    (".agents/skills/orca-orchestrator/SKILL.md", ORCA_POINTER),
+    (
+        ".claude/agents/orca-worker.md",
+        include_str!("../../../kit/orca/worker.md"),
+    ),
+    (
+        ".claude/models.md",
+        include_str!("../../../kit/orca/models.md"),
+    ),
+    (
+        ".tools/task-table/task-table.mjs",
+        include_str!("../../../kit/orca/task-table.mjs"),
+    ),
+];
+const UNITY_CALLER: (&str, &str) = (
+    ".tools/unity-editor-kitwright/call-kitwright-tool.ps1",
+    include_str!("../../../kit/stacks/unity/call-kitwright-tool.ps1"),
+);
 pub const BASE_IGNORE: &str =
     ".tmp/\n.claude/settings.local.json\n.claude/worktrees/\nCLAUDE.local.md\n";
 
@@ -114,7 +137,10 @@ pub enum Step {
         rel: &'static str,
         body: &'static str,
     },
-    Ignore(String),
+    Lines {
+        file: &'static str,
+        lines: String,
+    },
     Settings {
         rel: &'static str,
         body: &'static str,
@@ -183,7 +209,7 @@ impl Step {
         match self {
             Step::Block { file, id, .. } => format!("{file}: khối rule «{id}»"),
             Step::Create { rel, .. } => format!("tạo {rel} (không ghi đè nếu đã có)"),
-            Step::Ignore(_) => ".gitignore: thêm các dòng còn thiếu".into(),
+            Step::Lines { file, .. } => format!("{file}: thêm các dòng còn thiếu"),
             Step::Settings { rel, .. } => {
                 format!("{rel}: thêm guard và luật chặn đọc .env, lockfile (giữ phần đã có)")
             }
@@ -197,8 +223,8 @@ impl Step {
         match self {
             Step::Block { file, id, body } => has_block(&read(file), id, body),
             Step::Create { rel, .. } => dir.join(rel).exists(),
-            Step::Ignore(lines) => {
-                let cur = read(".gitignore");
+            Step::Lines { file, lines } => {
+                let cur = read(file);
                 lines
                     .lines()
                     .all(|l| cur.lines().any(|c| c.trim() == l.trim()))
@@ -245,8 +271,8 @@ impl Step {
                 let commit = ["commit", "-q", "-m", "chore: set up project rules", "--"];
                 git(dir, &[&commit, files.as_slice()].concat()).map(drop)
             }
-            Step::Ignore(lines) => {
-                let mut cur = read_or_empty(&dir.join(".gitignore"))?;
+            Step::Lines { file, lines } => {
+                let mut cur = read_or_empty(&dir.join(file))?;
                 for l in lines.lines().filter(|l| !l.trim().is_empty()) {
                     if !cur.lines().any(|c| c.trim() == l.trim()) {
                         if !cur.is_empty() && !cur.ends_with('\n') {
@@ -256,7 +282,7 @@ impl Step {
                         cur.push('\n');
                     }
                 }
-                w(".gitignore", cur)
+                w(file, cur)
             }
         }
     }
@@ -349,8 +375,19 @@ pub fn steps(stacks: &[&str], orca: bool) -> Vec<Step> {
         (".agents/hooks.json", ANTIGRAVITY_HOOKS),
     ];
     if orca {
-        files.push((".claude/skills/orca-build/SKILL.md", ORCA_SKILL));
-        files.push((".agents/skills/orca-build/SKILL.md", ORCA_POINTER));
+        v.push(Step::Block {
+            file: "AGENTS.md",
+            id: "orca".into(),
+            body: ORCA_RULES.trim().to_string(),
+        });
+        v.push(Step::Lines {
+            file: ".gitattributes",
+            lines: "PLAN-ARCHIVE.md merge=union\n".into(),
+        });
+        files.extend(ORCA_FILES);
+    }
+    if stacks.contains(&"unity") {
+        files.push(UNITY_CALLER);
     }
     v.extend(
         files
@@ -361,13 +398,16 @@ pub fn steps(stacks: &[&str], orca: bool) -> Vec<Step> {
         rel: ".claude/settings.json",
         body: SETTINGS,
     });
-    v.push(Step::Ignore(ignore));
+    v.push(Step::Lines {
+        file: ".gitignore",
+        lines: ignore,
+    });
     let mut made: Vec<&'static str> = v
         .iter()
         .map(|s| match s {
-            Step::Block { file, .. } => *file,
+            Step::Block { file, .. } | Step::Lines { file, .. } => *file,
             Step::Create { rel, .. } | Step::Settings { rel, .. } => *rel,
-            Step::Ignore(_) | Step::FirstCommit(_) => ".gitignore",
+            Step::FirstCommit(_) => ".gitignore",
         })
         .collect();
     made.dedup();
@@ -467,7 +507,7 @@ mod tests {
             s.apply(&d).unwrap();
         }
         let committed = git(&d, &["ls-files"]).unwrap();
-        assert!(committed.contains(".claude/skills/orca-build/SKILL.md"));
+        assert!(committed.contains(".claude/skills/orca-orchestrator/SKILL.md"));
         assert!(!committed.contains("go.mod"));
         assert!(l.iter().all(|s| s.done(&d)));
         assert!(!d.join(".githooks").exists());
@@ -492,7 +532,7 @@ mod tests {
         let has_orca = |orca| {
             steps(&[], orca)
                 .iter()
-                .any(|s| s.label().contains("orca-build"))
+                .any(|s| s.label().contains("orca-orchestrator"))
         };
         assert!(has_orca(true) && !has_orca(false));
     }
@@ -505,7 +545,7 @@ mod tests {
         for s in steps(&["go"], false) {
             let file = match &s {
                 Step::Block { file, .. } => *file,
-                Step::Ignore(_) => ".gitignore",
+                Step::Lines { file, .. } => *file,
                 Step::Settings { rel, .. } => {
                     fs::create_dir_all(d.join(".claude")).unwrap();
                     *rel
