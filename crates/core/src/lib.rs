@@ -19,29 +19,16 @@ pub const CHANGES: &str = include_str!("../../../.docs/changes/README.md");
 const SETTINGS: &str = include_str!("../../../kit/base/claude-settings.json");
 const GUARD: &str = include_str!("../../../.tools/guard/guard.mjs");
 const ANTIGRAVITY_HOOKS: &str = include_str!("../../../.agents/hooks.json");
+const CODEX_HOOKS_FILE: &str = ".codex/hooks.json";
+const CODEX_HOOKS: &str = include_str!("../../../.codex/hooks.json");
 const SPEC_RULES: &str = include_str!("../../../kit/specs/rules.md");
 const SPEC_SKILL: &str = include_str!("../../../kit/specs/SKILL.md");
-const SPEC_POINTER: &str = "---
-name: product-spec
-description: Turn an idea or an existing project into docs the user can check (overview, architecture, one spec per feature, screen mockups) and take the user's approval before any code.
----
-
-Read `.claude/skills/product-spec/SKILL.md` and follow it, using the user's message as `$ARGUMENTS`.
-";
 const ORCA_RULES: &str = include_str!("../../../kit/orca/rules.md");
-const ORCA_POINTER: &str = "---
-name: orca-orchestrator
-description: Coordinate the work on this project in Orca - keep the short task table in PLAN.md, start one worker tab per task, have it reviewed, record it and archive it. Use only when the user invokes orca-orchestrator.
----
-
-Read `.claude/skills/orca-orchestrator/SKILL.md` and follow it, using the user's message as `$ARGUMENTS`.
-";
-const ORCA_FILES: [(&str, &str); 5] = [
+const ORCA_FILES: [(&str, &str); 4] = [
     (
         ".claude/skills/orca-orchestrator/SKILL.md",
         include_str!("../../../kit/orca/orchestrator.md"),
     ),
-    (".agents/skills/orca-orchestrator/SKILL.md", ORCA_POINTER),
     (
         ".claude/agents/orca-worker.md",
         include_str!("../../../kit/orca/worker.md"),
@@ -71,6 +58,7 @@ const OLD_KIT_FILES: [&str; 8] = [
     ".claude/wj-merged.json",
 ];
 const OLD_KIT_BACKUP: &str = ".tmp/wj-old-kit";
+const OLD_SKILL_LIST: &str = ".agents/skills.json";
 const PROJECT_DOCS: [&str; 9] = [
     "PLAN.md",
     "overview.md",
@@ -180,8 +168,51 @@ pub enum Step {
         rel: &'static str,
         body: &'static str,
     },
+    Pointers(Vec<String>),
     Retire(String),
-    FirstCommit(Vec<&'static str>),
+    FirstCommit(Vec<String>),
+}
+
+fn front_matter(skill: &str, key: &str) -> Option<String> {
+    let mut lines = skill.trim_start_matches('\u{feff}').lines();
+    lines.next().filter(|line| line.trim_end() == "---")?;
+    let mut lines = lines
+        .take_while(|line| line.trim_end() != "---")
+        .skip_while(|line| !line.starts_with(&format!("{key}:")));
+    let first = lines.next()?.strip_prefix(key)?.strip_prefix(':')?.trim();
+    let rest = lines.take_while(|line| line.trim().is_empty() || line.starts_with([' ', '\t']));
+    let value: Vec<&str> = [first].into_iter().chain(rest).collect();
+    Some(value.join("\n").trim().to_string()).filter(|value| !value.is_empty())
+}
+
+fn pointer_files(dir: &Path, name: &str) -> Result<Vec<(String, String)>, String> {
+    let skill = read_or_empty(&dir.join(format!(".claude/skills/{name}/SKILL.md")))?;
+    let pointer = format!(".agents/skills/{name}/SKILL.md");
+    let current = read_or_empty(&dir.join(&pointer))?;
+    let body = format!(
+        "Read `.claude/skills/{name}/SKILL.md` and follow it, using the user's message as `$ARGUMENTS`."
+    );
+    if !current.is_empty() && !current.contains(&body) {
+        return Ok(vec![]);
+    }
+    let description = match front_matter(&skill, "description") {
+        Some(text) if text.starts_with(['>', '|', '"', '\'']) => text,
+        Some(text) => json!(text.split_whitespace().collect::<Vec<_>>().join(" ")).to_string(),
+        None => json!(format!("The {name} skill of this project.")).to_string(),
+    };
+    let quoted_name = json!(name);
+    let mut files = vec![(
+        pointer,
+        format!("---\nname: {quoted_name}\ndescription: {description}\n---\n\n{body}\n"),
+    )];
+    let policy = format!(".agents/skills/{name}/agents/openai.yaml");
+    let only_when_called =
+        front_matter(&skill, "disable-model-invocation").as_deref() == Some("true");
+    if only_when_called && !dir.join(&policy).exists() {
+        let text = "policy:\n  allow_implicit_invocation: false\n";
+        files.push((policy, text.into()));
+    }
+    Ok(files)
 }
 
 fn calls_removed_command(text: &str) -> bool {
@@ -250,9 +281,19 @@ fn docs_to_move(dir: &Path) -> Vec<Step> {
         .collect()
 }
 
+fn only_lists_claude_skills(path: &Path) -> bool {
+    let text = fs::read_to_string(path).unwrap_or_default();
+    let list: Value = serde_json::from_str(&text).unwrap_or_default();
+    list["entries"].as_array().is_some_and(|entries| {
+        !entries.is_empty() && entries.iter().all(|e| e["path"] == ".claude/skills")
+    })
+}
+
 fn old_kit_files(dir: &Path) -> Vec<String> {
+    let skill_list =
+        Some(OLD_SKILL_LIST.to_string()).filter(|rel| only_lists_claude_skills(&dir.join(rel)));
     if !dir.join(OLD_KIT).exists() {
-        return vec![];
+        return skill_list.into_iter().collect();
     }
     let workers = fs::read_dir(dir.join(".claude/agents"))
         .into_iter()
@@ -266,6 +307,7 @@ fn old_kit_files(dir: &Path) -> Vec<String> {
         .map(|rel| rel.to_string())
         .chain(workers)
         .filter(|rel| dir.join(rel).exists())
+        .chain(skill_list)
         .chain([OLD_KIT.to_string()])
         .collect()
 }
@@ -370,10 +412,19 @@ impl Step {
             Step::Move { from, to } => format!("chuyển {from} thành {to}"),
             Step::Lines { file, .. } => format!("{file}: thêm các dòng còn thiếu"),
             Step::Settings { rel, .. } => {
+                let approve = if *rel == CODEX_HOOKS_FILE {
+                    "; Codex chỉ chạy hook sau khi bạn duyệt nó bằng /hooks"
+                } else {
+                    ""
+                };
                 format!(
-                    "{rel}: thêm guard và luật chặn còn thiếu, bỏ lệnh wj đã gỡ (giữ phần của bạn)"
+                    "{rel}: thêm guard và luật chặn còn thiếu, bỏ lệnh wj đã gỡ (giữ phần của bạn){approve}"
                 )
             }
+            Step::Pointers(names) => format!(
+                ".agents/skills/: file dẫn để Codex và Antigravity thấy {} skill trong .claude/skills/",
+                names.len()
+            ),
             Step::Retire(rel) => {
                 format!("gỡ {rel} của bộ wj cũ (chuyển vào {OLD_KIT_BACKUP}/)")
             }
@@ -400,7 +451,16 @@ impl Step {
             }
             Step::Settings { rel, body } => settings_now_and_wanted(&dir.join(rel), body)
                 .is_ok_and(|(current, wanted)| current == wanted),
-            Step::Retire(rel) => !dir.join(OLD_KIT).exists() || !dir.join(rel).exists(),
+            Step::Pointers(names) => names.iter().all(|name| {
+                pointer_files(dir, name).is_ok_and(|files| {
+                    files
+                        .iter()
+                        .all(|(rel, body)| read(rel).replace("\r\n", "\n") == *body)
+                })
+            }),
+            Step::Retire(rel) => {
+                !dir.join(rel).exists() || (rel != OLD_SKILL_LIST && !dir.join(OLD_KIT).exists())
+            }
             Step::FirstCommit(_) => has_commit(dir),
         }
     }
@@ -460,6 +520,14 @@ impl Step {
                     },
                 )
             }
+            Step::Pointers(names) => {
+                for name in names {
+                    for (rel, body) in pointer_files(dir, name)? {
+                        w(&rel, body)?;
+                    }
+                }
+                Ok(())
+            }
             Step::Retire(rel) => {
                 let (from, to) = (dir.join(rel), dir.join(OLD_KIT_BACKUP).join(rel));
                 let failed = |e| format!("{rel}: chưa gỡ được ({e})");
@@ -476,6 +544,7 @@ impl Step {
                 if has_commit(dir) {
                     return Ok(());
                 }
+                let files: Vec<&str> = files.iter().map(String::as_str).collect();
                 git(dir, &["init", "-q"])?;
                 git(dir, &[&["add", "--"], files.as_slice()].concat())?;
                 let commit = ["commit", "-q", "-m", "chore: set up project rules", "--"];
@@ -539,7 +608,10 @@ pub fn detect(dir: &Path) -> Vec<&'static str> {
 }
 
 pub fn steps(dir: &Path, stacks: &[&str], orca: bool) -> Vec<Step> {
-    let mut v: Vec<Step> = old_kit_files(dir).into_iter().map(Step::Retire).collect();
+    let old = old_kit_files(dir);
+    let mut skills = check::skill_names(&dir.join(".claude/skills"));
+    skills.retain(|name| !old.contains(&format!(".claude/skills/{name}")));
+    let mut v: Vec<Step> = old.into_iter().map(Step::Retire).collect();
     v.extend(docs_to_move(dir));
     v.push(Step::Block {
         file: "AGENTS.md",
@@ -582,7 +654,6 @@ pub fn steps(dir: &Path, stacks: &[&str], orca: bool) -> Vec<Step> {
     });
     let mut files = vec![
         (".claude/skills/product-spec/SKILL.md", SPEC_SKILL),
-        (".agents/skills/product-spec/SKILL.md", SPEC_POINTER),
         (".tools/guard/guard.mjs", GUARD),
     ];
     if orca {
@@ -600,10 +671,17 @@ pub fn steps(dir: &Path, stacks: &[&str], orca: bool) -> Vec<Step> {
     if stacks.contains(&"unity") {
         files.push(UNITY_CALLER);
     }
+    skills.extend(files.iter().filter_map(|(rel, _)| {
+        let name = rel.strip_prefix(".claude/skills/")?;
+        name.strip_suffix("/SKILL.md").map(String::from)
+    }));
+    skills.sort();
+    skills.dedup();
     v.extend(files.into_iter().map(|(rel, body)| match rel {
         USER_OWNED => Step::Create { rel, body },
         _ => Step::Update { rel, body },
     }));
+    v.push(Step::Pointers(skills));
     v.push(Step::Settings {
         rel: ".claude/settings.json",
         body: SETTINGS,
@@ -612,18 +690,26 @@ pub fn steps(dir: &Path, stacks: &[&str], orca: bool) -> Vec<Step> {
         rel: ".agents/hooks.json",
         body: ANTIGRAVITY_HOOKS,
     });
+    v.push(Step::Settings {
+        rel: CODEX_HOOKS_FILE,
+        body: CODEX_HOOKS,
+    });
     v.push(Step::Lines {
         file: ".gitignore",
         lines: ignore,
     });
-    let mut made: Vec<&'static str> = v
+    let mut made: Vec<String> = v
         .iter()
-        .map(|s| match s {
-            Step::Block { file, .. } | Step::Lines { file, .. } => *file,
+        .flat_map(|s| match s {
+            Step::Block { file, .. } | Step::Lines { file, .. } => vec![file.to_string()],
             Step::Create { rel, .. } | Step::Update { rel, .. } | Step::Settings { rel, .. } => {
-                *rel
+                vec![rel.to_string()]
             }
-            Step::Retire(_) | Step::Move { .. } | Step::FirstCommit(_) => ".gitignore",
+            Step::Pointers(names) => names
+                .iter()
+                .map(|name| format!(".agents/skills/{name}"))
+                .collect(),
+            Step::Retire(_) | Step::Move { .. } | Step::FirstCommit(_) => vec![],
         })
         .collect();
     made.dedup();
@@ -724,6 +810,8 @@ mod tests {
         }
         let committed = git(&d, &["ls-files"]).unwrap();
         assert!(committed.contains(".claude/skills/orca-orchestrator/SKILL.md"));
+        assert!(committed.contains(".agents/skills/orca-orchestrator/agents/openai.yaml"));
+        assert!(committed.contains(CODEX_HOOKS_FILE));
         assert!(!committed.contains("go.mod"));
         assert!(l.iter().all(|s| s.done(&d)));
         assert!(!d.join(".githooks").exists());
@@ -756,6 +844,7 @@ mod tests {
         put(".claude/skills/orca-orchestrator/SKILL.md", "old");
         put(".claude/skills/orca-dream/SKILL.md", "old");
         put(".claude/skills/mine/SKILL.md", "mine");
+        put(OLD_SKILL_LIST, r#"{"entries":[{"path":".claude/skills"}]}"#);
         put(".claude/agents/orca-worker.md", "old, run wj verify");
         put(".claude/agents/orca-worker-gpt.md", "old");
         put(".claude/agents/mine.md", "mine");
@@ -783,12 +872,15 @@ mod tests {
         assert!(!read("AGENTS.md").contains("old rules"));
         for gone in [
             OLD_KIT,
+            OLD_SKILL_LIST,
             ".claude/skills/orca-dream",
             ".claude/agents/orca-worker-gpt.md",
         ] {
             assert!(!d.join(gone).exists() && d.join(OLD_KIT_BACKUP).join(gone).exists());
         }
         assert_eq!(read(".claude/skills/mine/SKILL.md"), "mine");
+        assert!(d.join(".agents/skills/mine/SKILL.md").exists());
+        assert!(!d.join(".agents/skills/orca-dream").exists());
         assert_eq!(read(".claude/agents/mine.md"), "mine");
         let settings = read(".claude/settings.json");
         assert!(settings.contains("mine.sh") && settings.contains("Bash(wj usage)"));
@@ -845,6 +937,54 @@ mod tests {
     }
 
     #[test]
+    fn codex_gets_a_pointer_to_every_claude_skill() {
+        let d = std::env::temp_dir().join(format!("wjpointers{}", std::process::id()));
+        let put = |rel: &str, text: &str| {
+            fs::create_dir_all(d.join(rel).parent().unwrap()).unwrap();
+            fs::write(d.join(rel), text).unwrap();
+        };
+        let read = |rel: &str| fs::read_to_string(d.join(rel)).unwrap();
+        let policy = |name: &str| d.join(format!(".agents/skills/{name}/agents/openai.yaml"));
+        let pointers = || {
+            steps(&d, &[], false)
+                .into_iter()
+                .find(|s| matches!(s, Step::Pointers(_)))
+                .unwrap()
+        };
+        put(
+            ".claude/skills/colon/SKILL.md",
+            "---\nname: colon\ndescription: Check of the \"backend\": build\n---\nx",
+        );
+        put(
+            ".claude/skills/folded/SKILL.md",
+            "---\r\ndescription: >-\r\n  first line\r\n  second line\r\ndisable-model-invocation: true\r\n---\r\n",
+        );
+        put(".claude/skills/bare/SKILL.md", "no front matter");
+        put(".claude/skills/mine/SKILL.md", "for Claude");
+        put(".agents/skills/mine/SKILL.md", "for Codex");
+        assert!(!pointers().done(&d));
+        pointers().apply(&d).unwrap();
+        assert!(pointers().done(&d));
+        let colon = read(".agents/skills/colon/SKILL.md");
+        assert!(colon.contains(r#"description: "Check of the \"backend\": build""#));
+        assert!(colon.contains(".claude/skills/colon/SKILL.md"));
+        let folded = read(".agents/skills/folded/SKILL.md");
+        assert!(folded.contains("description: >-\n  first line\n  second line\n---"));
+        assert!(policy("folded").exists() && !policy("colon").exists());
+        assert!(d.join(".agents/skills/bare/SKILL.md").exists());
+        assert_eq!(read(".agents/skills/mine/SKILL.md"), "for Codex");
+
+        put(
+            ".claude/skills/colon/SKILL.md",
+            "---\ndescription: newer\n---\nx",
+        );
+        assert!(!pointers().done(&d));
+        pointers().apply(&d).unwrap();
+        assert!(read(".agents/skills/colon/SKILL.md").contains("newer"));
+        fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
     fn only_orca_projects_get_the_orca_skill() {
         let has_orca = |orca| {
             steps(Path::new(""), &[], orca)
@@ -870,6 +1010,7 @@ mod tests {
                 Step::Create { .. }
                 | Step::Retire(_)
                 | Step::Move { .. }
+                | Step::Pointers(_)
                 | Step::FirstCommit(_) => {
                     continue;
                 }

@@ -82,6 +82,11 @@ missing. It also adds the read guard and deny rules for `.env` and lockfiles to 
 (the guard needs Node.js), the `product-spec` skill, and a first commit when the folder has none.
 Text and settings you wrote are kept.
 
+Codex gets the same: setup writes a short pointer in `.agents/skills/` for every skill in `.claude/skills/`, also the ones you
+made (a skill you wrote in `.agents/skills/` yourself stays as it is), and the read guard in `.codex/hooks.json`. Codex runs that
+hook only in a project you trust and after you approve it once: open Codex in the project and type `/hooks`. In Codex, call a
+skill with `$name` instead of `/name`.
+
 A project set up by wj 0.2.26 or older is brought over in the same step: the old Orca skills and worker move to
 `.tmp/wj-old-kit/`, hooks and permissions that call a removed `wj` command go away, and lines in your own files that
 still call one are listed for you to fix.
@@ -99,7 +104,7 @@ wj-setup my-app --stack web --orca --apply
 
 Then work in this order:
 
-1. In your agent, call the `product-spec` skill with the idea (`/product-spec <idea>` in Claude Code).
+1. In your agent, call the `product-spec` skill with the idea (`/product-spec <idea>` in Claude Code, `$product-spec <idea>` in Codex).
    It writes `.docs/overview.md`, `.docs/architecture.md`, at most 3 specs at a time in `.docs/specs/` and
    clickable screens in `.docs/design/`, and opens them in Orca when it is running.
 2. Read them, correct them, and say which ones you approve.
