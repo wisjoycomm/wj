@@ -2,6 +2,14 @@
 
 What changed for your projects and for you, newest first, a few lines per version.
 
+## 0.3.7
+- Setup covers Codex: every skill in `.claude/skills/`, also the ones you or your agents made, gets a pointer in `.agents/skills/`, the only
+  project folder Codex reads skills from. In Codex, call a skill with `$name`. A skill you wrote in `.agents/skills/` yourself stays as it is.
+- The read guard also works in Codex (`.codex/hooks.json`): it stops reads of `.env` and lockfiles, printing a file over 500 lines, and
+  patches to files your `Edit(...)` deny rules name. Codex runs it only in a project you trust, after you approve it once with `/hooks`.
+- `.agents/skills.json` of an older kit moves to `.tmp/wj-old-kit/` when it only listed `.claude/skills`, so Antigravity should not list skills twice.
+- Run `wj update`, then setup again in each project to get this.
+
 ## 0.3.6
 - With `--orca`, a task is one commit: its files and its change in `PLAN.md` together. There are no more commits with only the plan, except
   when you change computers. Workers no longer commit; the orchestrator does, and a task that gets a review is committed after it.

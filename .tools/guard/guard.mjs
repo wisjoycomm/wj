@@ -2,14 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const help = `CHẶN LƯỢT ĐỌC TỐN TOKEN (hook PreToolUse của Claude Code và Antigravity)
+const help = `CHẶN LƯỢT ĐỌC TỐN TOKEN (hook PreToolUse của Claude Code, Codex và Antigravity)
 
   node .tools/guard/guard.mjs    đọc JSON của hook từ stdin, in quyết định ra stdout
 
 Luật trong AGENTS.md chỉ là lời nhắc; lệnh này chặn hẳn và nói cho model cách làm đúng:
 
   Read    file dài hơn 500 dòng mà không có limit / StartLine-EndLine (hoặc quá 500 dòng)
-  Edit    đường dẫn đã có rule deny Edit(...) trong .claude/settings.json (*.unity, *.prefab...)
+  Edit    đường dẫn đã có rule deny Edit(...) trong .claude/settings.json (*.unity, *.prefab...);
+          với Codex là các file trong apply_patch
   Bash    cat / type / Get-Content in cả một file dài hơn 500 dòng
   Bash    cat, grep, head, tail, sed... vào đường dẫn đã có rule deny Read(...)
           trong .claude/settings.json (node_modules, lockfile, .env, Library...)
@@ -334,6 +335,14 @@ export class Guard {
       `Find the part you need with Grep (output_mode "content"), then Read it with offset and a limit of at most ${this.maxLines}.`;
   }
 
+  checkPatch(patch) {
+    for (const [, p] of patch.matchAll(/^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm)) {
+      const reason = this.checkEdit(p.trim());
+      if (reason) return reason;
+    }
+    return "";
+  }
+
   checkCommand(command) {
     for (const pipeline of shellPipelines(command)) {
       for (let i = 0; i < pipeline.length; i++) {
@@ -381,7 +390,7 @@ export class Guard {
       const lines = textLines(abs);
       if (lines !== null && lines > this.maxLines) {
         return `\`${name}\` would print all ${lines} lines of ${this.show(abs)}; the project allows ${this.maxLines} lines per read. ` +
-          "Use Grep to find the part you need, then the Read tool with offset and limit.";
+          "Search it for the part you need, then read only that range.";
       }
     }
     return "";
@@ -548,6 +557,9 @@ export function decide(data, env = process.env, fallbackCwd = () => process.cwd(
     case "Bash":
     case "PowerShell":
       reason = g.checkCommand(typeof input.command === "string" ? input.command : "");
+      break;
+    case "apply_patch":
+      reason = g.checkPatch(typeof input.command === "string" ? input.command : "");
       break;
   }
   return claudeDeny(reason);

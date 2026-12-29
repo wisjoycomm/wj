@@ -23,7 +23,7 @@ If `.docs/tasks/<ID>.md` exists, read it: it has the details, or where the last 
 
 ## 3. A job that repeats is a tool
 - Before a job by hand (a data check, a setup, a log query, a set of editor clicks), look in `.tools/` and use the script that does it.
-- When you do the same job a second time, or it will clearly come up again, turn it into a script the way "Reuse, don't repeat" in `AGENTS.md` says. For that you may add or fix files in `.tools/<area>/` and `.claude/skills/<area>/`, even outside Scope; name them in FILES too.
+- When you do the same job a second time, or it will clearly come up again, turn it into a script the way "Reuse, don't repeat" in `AGENTS.md` says. For that you may add or fix files in `.tools/<area>/`, `.claude/skills/<area>/` and `.agents/skills/<area>/`, even outside Scope; name them in FILES too.
 - If the script would take longer than the task itself, don't write it: name the job under TOOLS in your report.
 
 ## 4. Check it

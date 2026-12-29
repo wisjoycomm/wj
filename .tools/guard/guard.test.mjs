@@ -127,6 +127,18 @@ test("shell commands", (t) => {
   }
 });
 
+test("Codex apply_patch", (t) => {
+  const root = project(t, ["Edit(**/*.unity)"]);
+  const patch = (...lines) => ({ command: ["*** Begin Patch", ...lines, "*** End Patch"].join("\n") });
+  const cases = [
+    ["allowed file", patch("*** Update File: src/a.cs", "@@", "-a", "+*** Update File: Main.unity"), ""],
+    ["blocked second file", patch("*** Update File: src/a.cs", "*** Update File: Assets/Main.unity"), "Edit(**/*.unity)"],
+    ["CRLF", patch("*** Delete File: Assets/Main.unity\r"), "Edit(**/*.unity)"],
+    ["move target", patch("*** Update File: a.txt", "*** Move to: Main.unity"), "Edit(**/*.unity)"],
+  ];
+  for (const [name, input, deny] of cases) expect(claudeReply(root, "apply_patch", input), deny, name);
+});
+
 test("max lines setting", (t) => {
   const root = project(t);
   const big = { file_path: path.join(root, "big.go") };

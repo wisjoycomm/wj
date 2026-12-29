@@ -233,7 +233,7 @@ fn agents(home: &Path) -> Vec<Agent> {
 }
 
 /// Folders holding a SKILL.md; hidden folders are skipped.
-fn skill_names(dir: &Path) -> Vec<String> {
+pub(crate) fn skill_names(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
         .into_iter()
         .flatten()
