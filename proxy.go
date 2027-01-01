@@ -200,6 +200,14 @@ func proxyEnv(env []string, proxy, ca string) []string {
 		"NODE_EXTRA_CA_CERTS="+ca, "CODEX_CA_CERTIFICATE="+ca)
 }
 
+func projectProxyURL(proxy *url.URL, project string) string {
+	routed := *proxy
+	if routed.User == nil {
+		routed.User = url.UserPassword(project, "x")
+	}
+	return routed.String()
+}
+
 func proxyRun(args []string, input io.Reader, out io.Writer, home string) error {
 	flags := flag.NewFlagSet("proxy run", flag.ContinueOnError)
 	flags.SetOutput(out)
@@ -232,10 +240,12 @@ func proxyRun(args []string, input io.Reader, out io.Writer, home string) error 
 	}
 	// The project travels as the proxy URL user name, so every client that honours
 	// HTTPS_PROXY (Claude, Codex, OpenCode, ...) tags its own traffic.
-	routed := *u
-	routed.User = url.UserPassword(*project, "x")
-	tagged := routed.String()
-	fmt.Fprintf(out, "Project: %s\n", *project)
+	tagged := projectProxyURL(u, *project)
+	if u.User == nil {
+		fmt.Fprintf(out, "Project: %s\n", *project)
+	} else {
+		fmt.Fprintln(out, "Proxy đã có tên đăng nhập nên giữ nguyên; số liệu không tách theo tên project.")
+	}
 	if *ca == "" {
 		*ca = mitmCAPath(home)
 	}
@@ -247,7 +257,7 @@ func proxyRun(args []string, input io.Reader, out io.Writer, home string) error 
 	} else {
 		binary = ""
 	}
-	fmt.Fprintf(out, "Chạy %s qua proxy %s (CA: %s)\n", rest[0], proxy, *ca)
+	fmt.Fprintf(out, "Chạy %s qua proxy %s (CA: %s)\n", rest[0], u.Redacted(), *ca)
 	if *dry {
 		return nil
 	}
@@ -257,7 +267,7 @@ func proxyRun(args []string, input io.Reader, out io.Writer, home string) error 
 	if conn, err := net.DialTimeout("tcp", u.Host, 2*time.Second); err == nil {
 		conn.Close()
 	} else if *custom != "" {
-		return fmt.Errorf("không kết nối được proxy %s; kiểm tra mitmproxy của bạn đang chạy", proxy)
+		return fmt.Errorf("không kết nối được proxy %s; kiểm tra mitmproxy của bạn đang chạy", u.Redacted())
 	} else {
 		// One-command mode: start a private mitmdump for this app and stop it afterwards.
 		stop, err := startBackgroundProxy(home, *port, *assumeYes, input, out)

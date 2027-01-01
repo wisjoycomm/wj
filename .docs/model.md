@@ -35,6 +35,8 @@ Lệnh dùng key đã lưu trong từng app và không hỏi lại key.
 - **Codex và OpenCode:** cập nhật đầy đủ danh sách model mới nhất, đồng thời nâng model mặc định lên bản mới nhất cùng dòng (hoặc chuyển sang model mới nhất nếu model cũ đã bị gateway xoá). Model bạn tự chọn từ dòng khác mà gateway vẫn còn thì giữ nguyên.
 - **Profile đã lưu (`~/.wj/profiles/`):** tự đồng bộ danh sách model mới cho các profile dùng cùng gateway.
 
+`wj fetch` và `wj models` chỉ cập nhật danh sách model và kết nối. Phần bạn tự thêm cho gateway đó (timeout, header, giới hạn từng model, `request_max_retries`...) được giữ nguyên. Trong OpenCode, nếu model mặc định thuộc provider khác thì cũng giữ nguyên. Lệnh kết nối lại (`wj configure`) vẫn ghi mới như trước.
+
 Tool in từng thay đổi: `lên bản mới: cc/claude-opus-5-5 → cc/claude-opus-5-6`.
 
 ## Claude chạy được là ưu tiên

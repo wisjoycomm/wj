@@ -2,6 +2,15 @@
 
 What changed for your projects and for you, newest first, a few lines per version.
 
+## 0.3.8
+- `wj fetch` and `wj models` keep the settings you added to the OpenCode and Codex providers, and an OpenCode default model from another provider.
+- `wj proxy project on` no longer overwrites your own `NODE_EXTRA_CA_CERTS` or `NO_PROXY`; `wj proxy stop` stops only the proxy.
+- `wj proxy run -proxy http://user:password@...` keeps your login and does not print the password.
+- Cached tokens of OpenAI-style APIs are no longer counted twice in `wj proxy usage` (lines already logged stay as they were).
+- `wj usage prune -older` refuses a day count so large it would delete every session; `wj tools ... -shell` is saved only after you confirm.
+- `wj check` follows `CLAUDE_CONFIG_DIR` and `XDG_CONFIG_HOME`. With the base package unticked, network optimize now changes nothing.
+- Fixed: a hang when moving a file with a very long name to the trash, and a slow `wj-setup usage`.
+
 ## 0.3.7
 - Setup covers Codex: every skill in `.claude/skills/`, also the ones you or your agents made, gets a pointer in `.agents/skills/`, the only
   project folder Codex reads skills from. In Codex, call a skill with `$name`. A skill you wrote in `.agents/skills/` yourself stays as it is.

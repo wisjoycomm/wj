@@ -317,7 +317,7 @@ fn codex_totals(v: &Value) -> CodexTotals {
 
 /// Every call in every Claude and Codex file touched since `since`, each reply counted once.
 pub fn scan(home: &Path, since: Option<DateTime<Utc>>) -> Vec<Call> {
-    let mtime: Option<SystemTime> = None; // TEMP no mtime shortcut
+    let mtime = since.map(SystemTime::from);
     let mut calls: Vec<Call> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
     let mut put = |key: String, c: Call| match index.get(&key) {

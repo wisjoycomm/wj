@@ -61,15 +61,20 @@ func runCheck(args []string, out io.Writer) error {
 func checkAgents(home string) []agentConfig {
 	codexDir := filepath.Dir(codexConfigPath(home))
 	gemini := filepath.Join(home, ".gemini")
-	opencode := filepath.Join(home, ".config", "opencode")
+	claude := filepath.Dir(claudeSettingsPath(home))
+	claudeState := filepath.Join(home, ".claude.json")
+	if os.Getenv("CLAUDE_CONFIG_DIR") != "" {
+		claudeState = filepath.Join(claude, ".claude.json")
+	}
+	opencode := opencodeUserDir(home)
 	shared := filepath.Join(home, ".agents", "skills")
 	return []agentConfig{
 		{
 			name:         "Claude",
 			apps:         []string{"claude"},
-			instructions: filepath.Join(home, ".claude", "CLAUDE.md"),
-			skillDirs:    []string{filepath.Join(home, ".claude", "skills")},
-			mcp:          []mcpSource{{filepath.Join(home, ".claude.json"), "mcpServers"}},
+			instructions: filepath.Join(claude, "CLAUDE.md"),
+			skillDirs:    []string{filepath.Join(claude, "skills")},
+			mcp:          []mcpSource{{claudeState, "mcpServers"}},
 			connection:   func() string { return claudeConnection(home) },
 		},
 		{
@@ -295,7 +300,7 @@ func readConfig(path string) (map[string]any, error) {
 }
 
 func claudeConnection(home string) string {
-	doc, err := readConfig(filepath.Join(home, ".claude", "settings.json"))
+	doc, err := readConfig(claudeSettingsPath(home))
 	if err != nil {
 		return "không đọc được"
 	}

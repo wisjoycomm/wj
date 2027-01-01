@@ -140,3 +140,13 @@ func TestEmbeddedNetworkOptimizerScriptInvariants(t *testing.T) {
 		t.Fatal("network-optimizer.ps1 should use built-in powershell.exe (5.1), not pwsh")
 	}
 }
+
+func TestNetOptimizeNeedsTheBasePackage(t *testing.T) {
+	if args, ok := netOptimizeArgs([]string{"doh"}); ok {
+		t.Errorf("runs %v without the base package", args)
+	}
+	args, ok := netOptimizeArgs([]string{"base", "doh"})
+	if !ok || !contains(args, "-doh") {
+		t.Errorf("args = %v, %v", args, ok)
+	}
+}

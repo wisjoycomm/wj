@@ -21,6 +21,8 @@ func writeTestFile(t *testing.T, path, text string) {
 func checkFixture(t *testing.T) string {
 	t.Helper()
 	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
 	home := t.TempDir()
 	writeTestFile(t, filepath.Join(home, ".claude.json"),
 		`{"mcpServers":{"blender":{"env":{"TOKEN":"secret-mcp-value"}},"rea":{}}}`)
@@ -70,6 +72,23 @@ func TestCheckStatusReportsDriftBetweenInstalledAgents(t *testing.T) {
 	} {
 		if strings.Contains(text, unwanted) {
 			t.Errorf("unexpected %q in:\n%s", unwanted, text)
+		}
+	}
+}
+
+func TestCheckStatusReadsTheConfigFoldersFromTheEnvironment(t *testing.T) {
+	home := checkFixture(t)
+	claude, config := t.TempDir(), t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", claude)
+	t.Setenv("XDG_CONFIG_HOME", config)
+	writeTestFile(t, filepath.Join(claude, "settings.json"), `{"env":{"ANTHROPIC_BASE_URL":"https://moved.example.com"}}`)
+	writeTestFile(t, filepath.Join(claude, ".claude.json"), `{"mcpServers":{"moved-mcp":{}}}`)
+	writeTestFile(t, filepath.Join(config, "opencode", "opencode.json"), `{"mcp":{"xdg-mcp":{}}}`)
+	var out bytes.Buffer
+	checkStatus(&out, home, installedOnly("claude", "opencode"))
+	for _, want := range []string{"gateway moved.example.com", "moved-mcp", "xdg-mcp"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, out.String())
 		}
 	}
 }

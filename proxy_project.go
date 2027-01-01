@@ -171,8 +171,12 @@ func projectOn(args []string, out io.Writer, home string) error {
 		}
 		env = map[string]any{}
 	}
-	if existing, ok := env["HTTPS_PROXY"].(string); ok && env[projectMarkerKey] == nil && existing != "" {
-		return fmt.Errorf("project đã có HTTPS_PROXY=%s do bạn tự đặt; tool không ghi đè", existing)
+	if env[projectMarkerKey] == nil {
+		for _, key := range projectProxyKeys {
+			if value, exists := env[key]; exists && value != "" {
+				return fmt.Errorf("project đã có %s do bạn tự đặt trong %s; tool không ghi đè", key, path)
+			}
+		}
 	}
 	proxy := url.URL{Scheme: "http", User: url.UserPassword(*name, "x"), Host: "127.0.0.1:" + strconv.Itoa(*port)}
 	env["HTTPS_PROXY"] = proxy.String()

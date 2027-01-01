@@ -21,6 +21,8 @@ wj net revert              # khôi phục về trạng thái gốc từ bản sa
 - **Windows Update Delivery Optimization**: tắt P2P upload (`DODownloadMode = 0`), tránh nghẽn upload đột ngột.
 
 ## Tùy chọn nâng cao (chỉ bật khi có nhu cầu thực tế)
+
+Các tùy chọn này luôn chạy kèm gói mặc định. Trong danh sách tick, bỏ tick gói mặc định thì tool không đổi gì.
 - `-doh`: bật DNS-over-HTTPS (`AutoUpgrade`) kèm **UDP fallback** (`AllowFallbackToUdp = True`) để Wi-Fi công cộng/captive portal không bị mất mạng. Không giảm ping game.
 - `-clean-temp`: xóa file không bị khóa trong `%TEMP%`.
 - `-disable-rsc`: tắt Wi-Fi RSC — **chỉ bật** khi bị khựng gói tin hoặc tụt tốc độ nặng dù sóng khỏe.

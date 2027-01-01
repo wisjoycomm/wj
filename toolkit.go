@@ -423,17 +423,10 @@ func runToolkit(args []string, input io.Reader, out io.Writer) error {
 			return errors.New("-groups chỉ nhận các số 1,2,3,4 cách dấu phẩy")
 		}
 	}
+	newShell := ""
 	if strings.TrimSpace(*shellFlag) != "" {
-		normShell, err := normalizeDefaultShell(*shellFlag)
-		if err != nil {
+		if newShell, err = normalizeDefaultShell(*shellFlag); err != nil {
 			return err
-		}
-		if !*dry {
-			if home, err := os.UserHomeDir(); err == nil {
-				if err := saveDefaultShell(home, normShell); err != nil {
-					return err
-				}
-			}
 		}
 	}
 	var selectedItems []string
@@ -510,6 +503,15 @@ func runToolkit(args []string, input io.Reader, out io.Writer) error {
 		if !yes(menuAnswer(input, out, "Tiếp tục? [y/N, Enter = huỷ]")) {
 			fmt.Fprintln(out, "Đã huỷ.")
 			return nil
+		}
+	}
+	if newShell != "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		if err := saveDefaultShell(home, newShell); err != nil {
+			return err
 		}
 	}
 	return executeToolkitScript(action, module, useItemsMode, selectedGroups, selectedItems, configureShell, input, out)
