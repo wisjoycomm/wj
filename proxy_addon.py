@@ -82,6 +82,8 @@ def _merge(total, usage):
         "cache_write": _num(usage.get("cache_creation_input_tokens")),
         "reasoning": _num(details_out.get("reasoning_tokens") if isinstance(details_out, dict) else 0),
     }
+    if "cache_read_input_tokens" not in usage:
+        fields["input"] = max(0, fields["input"] - fields["cache_read"])
     for key, value in fields.items():
         total[key] = max(total.get(key, 0), value)
 

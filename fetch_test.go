@@ -9,15 +9,16 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
-func fakeFetchGateway(t *testing.T, modelIDs []string, onMessages func(model string) bool) (*httptest.Server, *int) {
+func fakeFetchGateway(t *testing.T, modelIDs []string, onMessages func(model string) bool) (*httptest.Server, *atomic.Int32) {
 	t.Helper()
 	savedVerify := verifyClaudeModels
 	verifyClaudeModels = probeClaudeModels
 	t.Cleanup(func() { verifyClaudeModels = savedVerify })
-	var msgCalls int
+	var msgCalls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+testKey {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -36,7 +37,7 @@ func fakeFetchGateway(t *testing.T, modelIDs []string, onMessages func(model str
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/messages") {
-			msgCalls++
+			msgCalls.Add(1)
 			var req struct {
 				Model string `json:"model"`
 			}
@@ -234,8 +235,8 @@ func TestFetchOnlyFilterAndDryRun(t *testing.T) {
 	if err := runFetchIn([]string{"-dry-run"}, strings.NewReader(""), &dryOut, home, ""); err != nil {
 		t.Fatal(err)
 	}
-	if *msgCalls != 0 {
-		t.Errorf("dry-run sent %d /v1/messages probes", *msgCalls)
+	if msgCalls.Load() != 0 {
+		t.Errorf("dry-run sent %d /v1/messages probes", msgCalls.Load())
 	}
 	if !strings.Contains(dryOut.String(), "Dry run:") || !strings.Contains(dryOut.String(), "cx/gpt-8 → cx/gpt-9") {
 		t.Errorf("dry-run output:\n%s", dryOut.String())

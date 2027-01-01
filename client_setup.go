@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -83,6 +84,10 @@ func applyCodex(home, auth, base, key, model, provider string, dry bool) (string
 }
 
 func applyCodexModels(home, auth, base, key, model, provider string, ids []string, dry bool) (string, error) {
+	return writeCodexModels(home, auth, base, key, model, provider, ids, false, dry)
+}
+
+func writeCodexModels(home, auth, base, key, model, provider string, ids []string, keepOwnSettings, dry bool) (string, error) {
 	path := codexConfigPath(home)
 	doc := map[string]any{}
 	b, err := os.ReadFile(path)
@@ -105,7 +110,12 @@ func applyCodexModels(home, auth, base, key, model, provider string, ids []strin
 		if !ok {
 			providers = map[string]any{}
 		}
-		providers[provider] = map[string]any{"name": provider, "base_url": base, "wire_api": "responses", "requires_openai_auth": false, "experimental_bearer_token": key}
+		entry := map[string]any{}
+		if old, ok := providers[provider].(map[string]any); ok && keepOwnSettings {
+			entry = old
+		}
+		maps.Copy(entry, map[string]any{"name": provider, "base_url": base, "wire_api": "responses", "requires_openai_auth": false, "experimental_bearer_token": key})
+		providers[provider] = entry
 		doc["model_providers"] = providers
 		doc["model_provider"] = provider
 	}
@@ -147,6 +157,10 @@ func applyOpenCode(home, base, key string, ids []string, provider, npm string, d
 // applyOpenCodeIn writes opencode.json(c) in dir: the user config folder, or a
 // project root for a project-only connection.
 func applyOpenCodeIn(dir, base, key string, ids []string, provider, npm string, dry bool) (string, error) {
+	return writeOpenCodeIn(dir, base, key, ids, provider, npm, false, dry)
+}
+
+func writeOpenCodeIn(dir, base, key string, ids []string, provider, npm string, keepOwnSettings, dry bool) (string, error) {
 	// JSONC wins when both exist. Read both to retain unrelated settings.
 	doc := map[string]any{}
 	path := filepath.Join(dir, "opencode.json")
@@ -178,18 +192,35 @@ func applyOpenCodeIn(dir, base, key string, ids []string, provider, npm string, 
 	if entry == nil {
 		entry = map[string]any{}
 	}
+	options, oldModels := map[string]any{}, map[string]any{}
+	if keepOwnSettings {
+		if old, ok := entry["options"].(map[string]any); ok {
+			options = old
+		}
+		if old, ok := entry["models"].(map[string]any); ok {
+			oldModels = old
+		}
+	}
 	models := map[string]any{}
 	for _, id := range ids {
-		models[id] = map[string]any{"name": id}
+		if old, ok := oldModels[id]; ok {
+			models[id] = old
+		} else {
+			models[id] = map[string]any{"name": id}
+		}
 	}
+	options["baseURL"], options["apiKey"] = base, key
 	entry["npm"] = npm
-	entry["name"] = provider
-	entry["options"] = map[string]any{"baseURL": base, "apiKey": key}
+	if !keepOwnSettings || entry["name"] == nil {
+		entry["name"] = provider
+	}
+	entry["options"] = options
 	entry["models"] = models
 	providers[provider] = entry
 	doc["provider"] = providers
 	doc["$schema"] = "https://opencode.ai/config.json"
-	if len(ids) > 0 {
+	current, _ := doc["model"].(string)
+	if len(ids) > 0 && !(keepOwnSettings && isOtherProvidersModel(current, provider)) {
 		doc["model"] = provider + "/" + ids[0]
 	}
 	// Remove only this tool's old, unsupported provider entry during migration.
@@ -209,6 +240,10 @@ func applyOpenCodeIn(dir, base, key string, ids []string, provider, npm string, 
 		return "", err
 	}
 	return path, nil
+}
+
+func isOtherProvidersModel(model, provider string) bool {
+	return model != "" && !strings.HasPrefix(model, provider+"/")
 }
 
 func mergeObject(dest, src map[string]any) {

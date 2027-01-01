@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -44,8 +45,12 @@ func systemTrash(paths []string) error {
 		name := filepath.Base(abs)
 		target := filepath.Join(files, name)
 		for n := 2; ; n++ {
-			if _, err := os.Lstat(target); os.IsNotExist(err) {
+			_, err := os.Lstat(target)
+			if errors.Is(err, os.ErrNotExist) {
 				break
+			}
+			if err != nil {
+				return fmt.Errorf("không chuyển được %s vào thùng rác (không có gì bị xoá vĩnh viễn): %w", path, err)
 			}
 			ext := filepath.Ext(name)
 			target = filepath.Join(files, fmt.Sprintf("%s.%d%s", strings.TrimSuffix(name, ext), n, ext))

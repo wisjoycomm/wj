@@ -82,11 +82,12 @@ pub fn strip_jsonc(s: &str) -> String {
             }
             i += 2;
             continue;
-        } else if ch == ',' {
-            let next = c[i + 1..].iter().find(|x| !x.is_whitespace());
-            if !matches!(next, Some('}') | Some(']')) {
-                out.push(ch);
+        } else if ch == '}' || ch == ']' {
+            let kept = out.trim_end().len();
+            if out[..kept].ends_with(',') {
+                out.remove(kept - 1);
             }
+            out.push(ch);
         } else {
             out.push(ch);
         }
@@ -118,8 +119,14 @@ fn str_at<'a>(v: &'a Value, path: &[&str]) -> &'a str {
         .unwrap_or("")
 }
 
-fn claude_connection(home: &Path) -> String {
-    match read_config(&home.join(".claude/settings.json")) {
+fn env_dir(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
+
+fn claude_connection(claude: &Path) -> String {
+    match read_config(&claude.join("settings.json")) {
         Err(()) => "không đọc được".into(),
         Ok(d) => match str_at(&d, &["env", "ANTHROPIC_BASE_URL"]) {
             "" => "đăng nhập".into(),
@@ -129,7 +136,7 @@ fn claude_connection(home: &Path) -> String {
 }
 
 fn codex_dir(home: &Path) -> PathBuf {
-    std::env::var_os("CODEX_HOME").map_or_else(|| home.join(".codex"), PathBuf::from)
+    env_dir("CODEX_HOME").unwrap_or_else(|| home.join(".codex"))
 }
 
 fn codex_connection(home: &Path) -> String {
@@ -172,21 +179,26 @@ fn opencode_connection(dir: &Path) -> String {
 }
 
 fn agents(home: &Path) -> Vec<Agent> {
-    let (codex, gemini, oc, shared) = (
+    let (codex, gemini, shared) = (
         codex_dir(home),
         home.join(".gemini"),
-        home.join(".config/opencode"),
         home.join(".agents/skills"),
     );
+    let oc = env_dir("XDG_CONFIG_HOME")
+        .unwrap_or_else(|| home.join(".config"))
+        .join("opencode");
+    let moved = env_dir("CLAUDE_CONFIG_DIR");
+    let claude_state = moved.as_deref().unwrap_or(home).join(".claude.json");
+    let claude = moved.unwrap_or_else(|| home.join(".claude"));
     let mcp3 = |n: &str| gemini.join(n).join("mcp_config.json");
     vec![
         Agent {
             name: "Claude",
             apps: &["claude"],
-            instructions: Some(home.join(".claude/CLAUDE.md")),
-            skill_dirs: vec![home.join(".claude/skills")],
-            mcp: vec![(home.join(".claude.json"), "mcpServers")],
-            connection: claude_connection(home),
+            instructions: Some(claude.join("CLAUDE.md")),
+            skill_dirs: vec![claude.join("skills")],
+            mcp: vec![(claude_state, "mcpServers")],
+            connection: claude_connection(&claude),
         },
         Agent {
             name: "Codex",
@@ -470,6 +482,13 @@ mod tests {
         .unwrap();
         assert_eq!(v["a"], "x//y,}");
         assert_eq!(v["b"][1], 2);
+    }
+
+    #[test]
+    fn a_comment_after_a_trailing_comma_is_still_valid_jsonc() {
+        let text = "{ \"a\": [1, /* x */ ], \"b\": 2, // off\n }";
+        let v: Value = serde_json::from_str(&strip_jsonc(text)).unwrap();
+        assert_eq!(v["b"], 2);
     }
 
     #[test]

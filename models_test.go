@@ -291,3 +291,39 @@ func init() {
 	// Unit tests never touch a network: unless a test says otherwise, every model works.
 	verifyClaudeModels = func(_ connectionProfile, ids []string) []string { return ids }
 }
+
+func TestModelsRefreshKeepsOwnProviderSettings(t *testing.T) {
+	server := fakeGateway(t)
+	home := connectedHome(t, server.URL)
+	if _, err := setupOpenCode(home, server.URL+"/v1", testKey, []string{"cx/gpt-9"}, "gateway", false); err != nil {
+		t.Fatal(err)
+	}
+	openCode := filepath.Join(home, ".config", "opencode", "opencode.json")
+	doc, err := readConfig(openCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc["model"] = "anthropic/own-default"
+	gateway := doc["provider"].(map[string]any)["gateway"].(map[string]any)
+	gateway["options"].(map[string]any)["timeout"] = 12345
+	gateway["models"].(map[string]any)["cx/gpt-9"] = map[string]any{"name": "cx/gpt-9", "limit": map[string]any{"context": 777}}
+	if err := writeJSONObject(openCode, doc); err != nil {
+		t.Fatal(err)
+	}
+	codex := codexConfigPath(home)
+	text := strings.Replace(readText(t, codex), "[model_providers.gateway]", "[model_providers.gateway]\nrequest_max_retries = 9", 1)
+	writeTestFile(t, codex, text)
+
+	if err := runModels(nil, strings.NewReader(""), io.Discard, home); err != nil {
+		t.Fatal(err)
+	}
+	after := readText(t, openCode)
+	for _, want := range []string{`"anthropic/own-default"`, `"timeout": 12345`, `"context": 777`, "cc/claude-opus-9"} {
+		if !strings.Contains(after, want) {
+			t.Errorf("opencode lost %s:\n%s", want, after)
+		}
+	}
+	if !strings.Contains(readText(t, codex), "request_max_retries = 9") {
+		t.Errorf("codex:\n%s", readText(t, codex))
+	}
+}

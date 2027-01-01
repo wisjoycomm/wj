@@ -4,6 +4,8 @@ package main
 
 import (
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"syscall"
 
 	"golang.org/x/sys/windows"
@@ -22,4 +24,18 @@ func killProcess(pid int) error {
 	}
 	defer windows.CloseHandle(handle)
 	return windows.TerminateProcess(handle, 1)
+}
+
+func isProxyProcess(pid int) bool {
+	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		return false
+	}
+	defer windows.CloseHandle(handle)
+	image := make([]uint16, 4*windows.MAX_PATH)
+	size := uint32(len(image))
+	if windows.QueryFullProcessImageName(handle, 0, &image[0], &size) != nil {
+		return false
+	}
+	return strings.HasPrefix(strings.ToLower(filepath.Base(windows.UTF16ToString(image[:size]))), "mitm")
 }

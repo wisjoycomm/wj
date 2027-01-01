@@ -81,6 +81,14 @@ func stopProxy(home string, out io.Writer) error {
 		return errors.New("file pid hỏng; đã xoá")
 	}
 	if processAlive(pid) {
+		if !isProxyProcess(pid) {
+			_ = os.Remove(proxyPidPath(home))
+			if portOpen(defaultProxyPort) {
+				return fmt.Errorf("pid %d không phải proxy của wj nên không tắt; tắt proxy ở cổng %d bằng tay", pid, defaultProxyPort)
+			}
+			fmt.Fprintln(out, "Proxy không chạy.")
+			return nil
+		}
 		if err := killProcess(pid); err != nil {
 			return fmt.Errorf("không tắt được proxy (pid %d): %w", pid, err)
 		}

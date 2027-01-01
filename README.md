@@ -435,7 +435,7 @@ and OpenCode sharing one `proxy start` instance are still told apart.
 **Per-project mode (Claude Code).** In a project folder, `wj proxy
 project on` writes `HTTPS_PROXY` (tagged with the project), `NODE_EXTRA_CA_CERTS`
 and `NO_PROXY` into that project's `.claude/settings.local.json` and makes sure it
-is gitignored. Every Claude session started there, including `--continue` and
+is gitignored. It refuses when you already set one of the three yourself. Every Claude session started there, including `--continue` and
 `--resume`, is then metered while `proxy start` runs; no `proxy run` needed.
 `proxy project off` removes only the keys it added; `proxy project list` shows
 enabled projects. Codex ignores `model_provider`/`profile` in project-local

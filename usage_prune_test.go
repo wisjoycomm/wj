@@ -97,7 +97,7 @@ func TestParseAge(t *testing.T) {
 			t.Errorf("parseAge(%q) = %v, %v", in, got, err)
 		}
 	}
-	for _, in := range []string{"", "x", "-3d", "3w"} {
+	for _, in := range []string{"", "x", "-3d", "3w", "999999d"} {
 		if _, err := parseAge(in); err == nil {
 			t.Errorf("parseAge(%q) accepted", in)
 		}

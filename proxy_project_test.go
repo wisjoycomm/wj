@@ -63,6 +63,12 @@ func TestProjectOnRefusesHandWrittenProxyAndCleansEmptyFile(t *testing.T) {
 	if err := projectOn([]string{"-dir", root}, &out, home); err == nil {
 		t.Fatal("overwrote a hand-written proxy")
 	}
+	for _, key := range []string{"NODE_EXTRA_CA_CERTS", "NO_PROXY"} {
+		_ = os.WriteFile(path, []byte(`{"env":{"`+key+`":"mine"}}`), 0o600)
+		if err := projectOn([]string{"-dir", root}, &out, home); err == nil {
+			t.Fatalf("overwrote a hand-written %s", key)
+		}
+	}
 	_ = os.Remove(path)
 	if err := projectOn([]string{"-dir", root, "-name", "abc"}, &out, home); err != nil {
 		t.Fatal(err)

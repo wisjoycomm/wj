@@ -266,7 +266,7 @@ func netOptimizeWithPicker(input io.Reader, out io.Writer) error {
 		{
 			ID:      "base",
 			Label:   "Gói ổn định mặc định (DNS 1.1.1.1/8.8.8.8, Wi-Fi Power/Roaming, AC Power, bỏ bóp mạng, tắt P2P Update)",
-			Note:    "an toàn, tự sao lưu",
+			Note:    "luôn đi kèm · an toàn, tự sao lưu",
 			Group:   "Khuyến nghị mặc định",
 			Checked: true,
 		},
@@ -302,6 +302,18 @@ func netOptimizeWithPicker(input io.Reader, out io.Writer) error {
 	if err != nil || len(picked) == 0 {
 		return err
 	}
+	args, ok := netOptimizeArgs(picked)
+	if !ok {
+		fmt.Fprintln(out, "Các tuỳ chọn nâng cao chỉ chạy kèm gói ổn định mặc định. Chưa đổi gì; tick thêm gói mặc định nếu muốn chạy.")
+		return nil
+	}
+	return runNet(args, input, out)
+}
+
+func netOptimizeArgs(picked []string) ([]string, bool) {
+	if !contains(picked, "base") {
+		return nil, false
+	}
 	args := []string{"optimize"}
 	if contains(picked, "doh") {
 		args = append(args, "-doh")
@@ -315,5 +327,5 @@ func netOptimizeWithPicker(input io.Reader, out io.Writer) error {
 	if contains(picked, "disable-fast-startup") {
 		args = append(args, "-disable-fast-startup")
 	}
-	return runNet(args, input, out)
+	return args, true
 }

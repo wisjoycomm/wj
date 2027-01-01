@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSystemTrashKeepsTheFileRestorable(t *testing.T) {
@@ -38,5 +39,32 @@ func TestSystemTrashKeepsTheFileRestorable(t *testing.T) {
 	// The same name twice: both kept.
 	if readText(t, filepath.Join(files, "note.md")) != "one" || readText(t, filepath.Join(files, "note.2.md")) != "two" {
 		t.Error("trashed files must keep their content under distinct names")
+	}
+}
+
+func TestSystemTrashGivesUpWhenNoFreeNameFits(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", "")
+	files := filepath.Join(home, ".Trash")
+	if runtime.GOOS != "darwin" {
+		files = filepath.Join(home, ".local", "share", "Trash", "files")
+	}
+	name := strings.Repeat("a", 251) + ".md"
+	source := filepath.Join(home, "work", name)
+	writeTestFile(t, filepath.Join(files, name), "older")
+	writeTestFile(t, source, "newer")
+	done := make(chan error, 1)
+	go func() { done <- systemTrash([]string{source}) }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("no error")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("systemTrash never returned")
+	}
+	if readText(t, source) != "newer" || readText(t, filepath.Join(files, name)) != "older" {
+		t.Error("a file was lost")
 	}
 }

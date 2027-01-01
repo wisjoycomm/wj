@@ -287,7 +287,7 @@ func codexTargetWithDry(home string, dry bool) *modelTarget {
 	return &modelTarget{"codex", conn, func(gatewayIDs, manualIDs []string) (string, error) {
 		ids := mergeUniqueIDs(gatewayIDs, manualIDs)
 		next, upgraded := upgradeGatewayModel(model, ids, "gpt")
-		if _, err := applyCodexModels(home, "gateway", conn.BaseURL, key, next, id, ids, dry); err != nil {
+		if _, err := writeCodexModels(home, "gateway", conn.BaseURL, key, next, id, ids, true, dry); err != nil {
 			return "", err
 		}
 		diff := ""
@@ -367,7 +367,7 @@ func opencodeTargetIn(dir, app string, dry bool) *modelTarget {
 		ids := mergeUniqueIDs(gatewayIDs, manualIDs)
 		next, upgraded := upgradeGatewayModel(chosen, ids, "opus", "sonnet", "gpt")
 		ordered := prependModel(next, ids)
-		if _, err := applyOpenCodeIn(dir, conn.BaseURL, key, ordered, id, npm, dry); err != nil {
+		if _, err := writeOpenCodeIn(dir, conn.BaseURL, key, ordered, id, npm, true, dry); err != nil {
 			return "", err
 		}
 		diff := ""
@@ -376,7 +376,7 @@ func opencodeTargetIn(dir, app string, dry bool) *modelTarget {
 			diff = formatModelDiff(added, removed)
 		}
 		line := fmt.Sprintf("%d model%s", len(ids), diff)
-		if upgraded {
+		if upgraded && !isOtherProvidersModel(current, id) {
 			if chosen == "" {
 				line += "\n  chọn mặc định: " + next
 			} else {
