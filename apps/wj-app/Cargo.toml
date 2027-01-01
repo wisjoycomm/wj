@@ -5,5 +5,5 @@ edition = "2024"
 
 [dependencies]
 wj-core = { path = "../../crates/core" }
-eframe = "0.31"
+eframe = "0.38"
 rfd = "0.15"
