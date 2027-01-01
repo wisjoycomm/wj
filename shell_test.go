@@ -147,3 +147,17 @@ func TestChecklistNoBulkSelectSkipsSetupOnAKey(t *testing.T) {
 		t.Fatalf("got %v, err=%v; want [app:claude] only", got, err)
 	}
 }
+
+func TestToolsShellFlagIsNotSavedWhenCancelled(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	before := loadDefaultShell(home)
+	var out bytes.Buffer
+	if err := runToolkit([]string{"install", "cli", "-shell", "cmd", "-items", "rg"}, strings.NewReader("n\n"), &out); err != nil {
+		t.Fatal(err)
+	}
+	if after := loadDefaultShell(home); after != before {
+		t.Errorf("default shell changed to %s after a no", after)
+	}
+}

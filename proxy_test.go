@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -318,5 +319,23 @@ func TestNewestModelOrdering(t *testing.T) {
 	claude := []string{"cc/claude-haiku-4-5-20251001", "cc/claude-opus-5-5", "claude-opus", "cc/claude-fable-5", "cc/claude-fable-5-1"}
 	if newestModel(claude, "opus") != "cc/claude-opus-5-5" || newestModel(claude, "fable") != "cc/claude-fable-5-1" || newestModel(claude, "haiku") != "cc/claude-haiku-4-5-20251001" {
 		t.Fatal("claude families")
+	}
+}
+
+func TestProxyRunKeepsAndHidesTheProxyPassword(t *testing.T) {
+	proxy := "http://me:topsecret@10.0.0.5:8080"
+	var out bytes.Buffer
+	if err := proxyRun([]string{"-dry-run", "-proxy", proxy, "codex"}, strings.NewReader(""), &out, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "topsecret") {
+		t.Errorf("password printed:\n%s", out.String())
+	}
+	u, err := url.Parse(proxy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := projectProxyURL(u, "alpha"); !strings.Contains(got, "me:topsecret@") {
+		t.Errorf("own login replaced: %s", got)
 	}
 }

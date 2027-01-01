@@ -9,6 +9,8 @@ What changed:
 - Tối ưu mạng: bỏ tick gói mặc định thì không đổi gì (trước đây gói mặc định vẫn chạy).
 - `wj usage prune -older` từ chối số ngày quá lớn (trước đây số này bị tràn và `-yes` có thể xoá mọi file phiên).
 - Bỏ vào thùng rác báo lỗi thay vì treo khi tên file quá dài.
+- `wj proxy run -proxy http://user:pass@...` giữ tên đăng nhập của bạn (số liệu khi đó không tách theo project) và không in mật khẩu ra màn hình.
+- `wj tools ... -shell` chỉ lưu shell mặc định sau khi bạn xác nhận.
 - `wj-setup usage` chạy nhanh hơn: bỏ qua file phiên cũ hơn khoảng đang xem.
 
 Why: đây là các lỗi tìm được khi rà soát code; một số làm mất cấu hình hoặc dữ liệu của bạn.
